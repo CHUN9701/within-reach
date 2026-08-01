@@ -1,0 +1,190 @@
+@import 'tailwindcss';
+
+@theme {
+  /*
+   * 全站嚴格單色：僅中性灰／銀／白／深黑，不使用任何彩度。
+   * 語意名稱（brand / signal / caution）保留，方便日後換回品牌色，
+   * 目前一律映射到中性灰階。
+   */
+
+  /* 權威認證：炭黑 */
+  --color-brand-50: #f6f6f6;
+  --color-brand-100: #ebebeb;
+  --color-brand-200: #d6d6d6;
+  --color-brand-300: #b0b0b0;
+  --color-brand-400: #6e6e6e;
+  --color-brand-500: #3a3a3c;
+  --color-brand-600: #1c1c1e;
+  --color-brand-700: #141416;
+  --color-brand-800: #0e0e10;
+  --color-brand-900: #08080a;
+
+  /* 安全通過：深黑（搭配 ✓ 圖示與較重字重） */
+  --color-signal-50: #f2f2f2;
+  --color-signal-100: #e3e3e3;
+  --color-signal-400: #4a4a4d;
+  --color-signal-500: #202023;
+  --color-signal-600: #141416;
+
+  /* 注意：中灰（搭配 △ 圖示與虛線外框） */
+  --color-caution-100: #ececec;
+  --color-caution-500: #8a8a8f;
+  --color-caution-600: #6b6b70;
+
+  --radius-3xl: 24px;
+
+  --font-sans:
+    'Inter', 'Noto Sans TC', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    'PingFang TC', 'Microsoft JhengHei', sans-serif;
+
+  --animate-breathe: breathe 2.8s ease-in-out infinite;
+  --animate-fade-in: fade-in 0.6s ease-out both;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-dash: dash 22s linear infinite;
+  --animate-toast-in: toast-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-drift: drift 40s ease-in-out infinite alternate;
+  --animate-slide-in: slide-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes drift {
+  0% {
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  100% {
+    transform: translate(-2%, 1.5%) scale(1.04) rotate(1.2deg);
+  }
+}
+
+@keyframes breathe {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes shimmer {
+  from {
+    background-position: -180% 0;
+  }
+  to {
+    background-position: 180% 0;
+  }
+}
+
+@keyframes dash {
+  to {
+    stroke-dashoffset: -240;
+  }
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 18px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--font-sans);
+    color: var(--color-neutral-800);
+    background-color: #fafafa;
+  }
+
+  /* 細捲軸，維持玻璃質感 */
+  .scroll-slim {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(0 0 0 / 0.18) transparent;
+  }
+  .scroll-slim::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .scroll-slim::-webkit-scrollbar-thumb {
+    background: rgb(0 0 0 / 0.18);
+    border-radius: 999px;
+  }
+  .scroll-slim::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+/*
+ * 磨砂玻璃面板。背景是近乎純白的刷紋，因此邊界完全靠
+ * 「內側高光 + 外側深灰投影」界定，模擬 Vision Pro 的斜切玻璃邊緣。
+ */
+@utility glass {
+  background-color: rgb(255 255 255 / 0.55);
+  backdrop-filter: blur(28px) saturate(105%);
+  border: 1px solid rgb(255 255 255 / 0.8);
+  border-radius: var(--radius-3xl);
+  box-shadow:
+    0 24px 60px -24px rgb(0 0 0 / 0.28),
+    0 6px 16px -8px rgb(0 0 0 / 0.12),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.85),
+    inset 0 -1px 0 0 rgb(0 0 0 / 0.04);
+}
+
+/** 面板內的凹陷元素（搜尋框、縮圖槽） */
+@utility glass-inset {
+  background-color: rgb(255 255 255 / 0.45);
+  border: 1px solid rgb(255 255 255 / 0.7);
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 3px 0 rgb(0 0 0 / 0.08),
+    0 1px 0 0 rgb(255 255 255 / 0.7);
+}
+
+@utility glass-dark {
+  background-color: rgb(18 18 20 / 0.82);
+  backdrop-filter: blur(28px);
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-radius: var(--radius-3xl);
+  color: white;
+  box-shadow:
+    0 24px 60px -24px rgb(0 0 0 / 0.55),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.14);
+}
+
+/** 所有相片一律去飽和，維持嚴格單色 */
+@utility mono-img {
+  filter: grayscale(1) contrast(1.06) brightness(1.02);
+}

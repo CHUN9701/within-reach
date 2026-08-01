@@ -1,0 +1,33 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Claude Code 本機設定
+.claude/settings.local.json
+
+# 設計參考圖（第三方作品，未納入版控）
+1.jpg
+2.png
+flow.jpg
+f1ca4208f8c338038af4f36da390388f.jpg
