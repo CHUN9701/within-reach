@@ -1,4 +1,6 @@
-# AI 空間安全實測 — Prototype
+# Taiwan Hotel Safety Check — Prototype
+
+台灣飯店安全檢測 —— 無障礙空間第三方認證入口。
 
 無障礙空間第三方認證入口的展示型原型（B2C 認證入口網 + 中央分析工具）。
 供投資人與飯店業主展示用，**全部使用 Mock 資料，無真實後端**。
@@ -47,7 +49,7 @@ src/
     AmbientBackground.tsx   # 全站流動刷紋背景
     IconRail.tsx            # 左側 icon rail
     PhotoFilmstrip.tsx      # 空間照片縮圖列（含橫向模式縮圖）
-    MainStage.tsx           # 中央飯店資訊頁 + AI 實測工具
+    MainStage.tsx           # 中央飯店資訊頁 + 安全實測工具
     AnnotationLayer.tsx     # SVG 動線 + 熱點 + 量測十字線疊加層
     HotspotPopover.tsx      # 熱點實測數據卡
     MicroDiagrams.tsx       # 迴轉半徑俯視圖 / 門檻剖面圖

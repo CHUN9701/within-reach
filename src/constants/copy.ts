@@ -4,8 +4,9 @@
  */
 
 export const BRAND = {
-  name: 'AI 空間安全實測',
-  shortName: 'AI 實測',
+  name: 'Taiwan Hotel Safety Check',
+  shortName: 'Safety Check',
+  nameZh: '台灣飯店安全檢測',
   tagline: '無障礙空間第三方認證入口',
 } as const
 
@@ -117,9 +118,9 @@ export const FILMSTRIP = {
 } as const
 
 export const WIDGET = {
-  triggerLabel: 'AI 空間安全實測',
+  triggerLabel: 'Safety Check 實測',
   hoverTip: '為長輩與寶貝尋找最安全的房型',
-  panelTitle: 'AI 空間安全實測',
+  panelTitle: 'Taiwan Hotel Safety Check',
   panelSubtitle: '本房型無障礙實測摘要',
   closeLabel: '關閉',
   embedNote: '此元件可嵌入飯店官網',
