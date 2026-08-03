@@ -1,4 +1,5 @@
 import type { A11yTag, FacilityId, SpaceType } from '../constants/copy'
+import type { AssessmentSource, AssessmentStatus } from '../constants/assessment'
 
 /* ------------------------------------------------------------------ *
  * 型別定義（之後可直接替換為 API 回傳）
@@ -6,8 +7,23 @@ import type { A11yTag, FacilityId, SpaceType } from '../constants/copy'
 
 export interface Metric {
   name: string
-  value: string
-  status: 'pass' | 'warn'
+  /**
+   * 顯示用的格式化數值（含單位）。
+   *
+   * `source` 為 'unverified' 時為 undefined —— 沒有可信來源就沒有數值可顯示，
+   * 不以推測值填充（企劃書 1.3 節「誠實表態，不硬猜」）。
+   *
+   * 接真實 API 後這裡要改：資料庫存 NUMERIC + unit 兩個欄位，
+   * 帶單位的字串應由顯示層組合，資料層不再持有。
+   */
+  value?: string
+  /** 三態判定，對應資料庫 assessments.status */
+  status: AssessmentStatus
+  /**
+   * 資料來源（三層信任架構）。
+   * 企劃書 3.2.1 節：顯示給顧客的數值必須依此欄位決定視覺樣式，不可省略。
+   */
+  source: AssessmentSource
 }
 
 export interface Hotspot {
@@ -43,7 +59,11 @@ export interface Hotel {
   rating: number
   description: string
   facilities: FacilityId[]
-  /** 認證起始年月，例：2025.03 */
+  /**
+   * 資訊提供起始年月，例：2025.03。
+   * TODO 資料庫沒有對應欄位，且原本語意是「認證起始」。留存與否待決
+   * （企劃書 1.1 節：系統不對外宣稱提供認證）。
+   */
   certifiedSince: string
   perks: string[] // 官網直訂福利
   bookingBaseUrl: string
@@ -101,7 +121,7 @@ const PHOTO_POOL: Record<SpaceType, string[]> = {
 }
 
 /* ------------------------------------------------------------------ *
- * 判定規則：由實測數值自動推導 pass / warn，讓假資料保持內部一致
+ * 判定規則：由數值自動推導 pass / attention，讓假資料保持內部一致
  * ------------------------------------------------------------------ */
 
 type Rule =
@@ -109,10 +129,15 @@ type Rule =
   | { kind: 'max'; limit: number }
   | { kind: 'range'; min: number; max: number }
 
-function judge(value: number, rule: Rule): 'pass' | 'warn' {
-  if (rule.kind === 'min') return value >= rule.limit ? 'pass' : 'warn'
-  if (rule.kind === 'max') return value <= rule.limit ? 'pass' : 'warn'
-  return value >= rule.min && value <= rule.max ? 'pass' : 'warn'
+/**
+ * 只回傳 pass / attention 兩態 —— 第三態 pending_review 代表「資料不足，
+ * 無法對照門檻」，那是資料缺席的狀態，不是由數值推導出來的。
+ * 因此 pending_review 只出現在 source 為 'unverified' 的項目上。
+ */
+function judge(value: number, rule: Rule): Exclude<AssessmentStatus, 'pending_review'> {
+  if (rule.kind === 'min') return value >= rule.limit ? 'pass' : 'attention'
+  if (rule.kind === 'max') return value <= rule.limit ? 'pass' : 'attention'
+  return value >= rule.min && value <= rule.max ? 'pass' : 'attention'
 }
 
 interface MetricSpec {
@@ -130,17 +155,46 @@ function jitter(hotelIndex: number, salt: number, spread: number): number {
   return seq[(hotelIndex + salt) % seq.length] * spread
 }
 
+/**
+ * 以穩定的分佈指派資料來源，讓三種信任層級在畫面上都看得到。
+ *
+ * 比例刻意偏向「已確認」，但保留一定比例的「初步偵測」與「尚無資訊」——
+ * 真實情況下 Phase 1 剛上線時 unverified 會佔多數，這裡為了展示三種樣式
+ * 而調整過比例。接真實 API 後這個函式會整個移除。
+ */
+const SOURCE_CYCLE: AssessmentSource[] = [
+  'hotel_confirmed',
+  'hotel_confirmed',
+  'ai_detected',
+  'hotel_confirmed',
+  'unverified',
+  'hotel_confirmed',
+  'ai_detected',
+]
+
+function pickSource(hotelIndex: number, salt: number): AssessmentSource {
+  return SOURCE_CYCLE[(hotelIndex + salt) % SOURCE_CYCLE.length]
+}
+
 function buildMetric(
   spec: MetricSpec,
   hotelIndex: number,
   salt: number,
 ): Metric {
+  const source = pickSource(hotelIndex, salt)
+
+  // 尚無資訊時不產生數值，也不作判定 —— 企劃書 1.3 節「誠實表態，不硬猜」
+  if (source === 'unverified') {
+    return { name: spec.name, status: 'pending_review', source }
+  }
+
   const raw = spec.base + jitter(hotelIndex, salt, spec.spread ?? 0)
   const value = Math.round(raw * 10) / 10
   return {
     name: spec.name,
     value: `${value}${spec.unit}`,
     status: judge(value, spec.rule),
+    source,
   }
 }
 
@@ -150,13 +204,22 @@ function gradeMetric(
   hotelIndex: number,
   salt: number,
 ): Metric {
-  const grades: Array<{ value: string; status: 'pass' | 'warn' }> = [
+  const source = pickSource(hotelIndex, salt + 3)
+
+  if (source === 'unverified') {
+    return { name, status: 'pending_review', source }
+  }
+
+  const grades: Array<{
+    value: string
+    status: Exclude<AssessmentStatus, 'pending_review'>
+  }> = [
     { value: 'A 級', status: 'pass' },
     { value: 'A 級', status: 'pass' },
     { value: 'A 級', status: 'pass' },
-    { value: 'B 級', status: 'warn' },
+    { value: 'B 級', status: 'attention' },
   ]
-  return { name, ...grades[(hotelIndex + salt) % grades.length] }
+  return { name, ...grades[(hotelIndex + salt) % grades.length], source }
 }
 
 /* ------------------------------------------------------------------ *
@@ -468,12 +531,15 @@ function buildPhotos(hotelId: string, hotelIndex: number): SpacePhoto[] {
           buildMetric(m, hotelIndex, spaceIndex + hsIndex + mIndex),
         )
 
-      // 特例：浴室門型為文字型指標
+      // 特例：浴室門型為文字型指標。門型屬於飯店自己一定知道的事實，
+      // 不需要 AI 偵測，故一律標為飯店已確認。
       if (hs.key === 'bath-door') {
+        const isOutward = hotelIndex % 4 === 3
         metrics.push({
           name: '門型',
-          value: hotelIndex % 4 === 3 ? '外開門' : '橫拉門',
-          status: hotelIndex % 4 === 3 ? 'warn' : 'pass',
+          value: isOutward ? '外開門' : '橫拉門',
+          status: isOutward ? 'attention' : 'pass',
+          source: 'hotel_confirmed',
         })
       }
 

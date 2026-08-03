@@ -3,10 +3,22 @@
  * 元件內不得硬編碼任何面向使用者的字串，一律由此匯入。
  */
 
+/**
+ * ⚠️ 產品定位：本系統**不對外宣稱提供無障礙認證**（企劃書 1.1 節）。
+ * 顧客端呈現的是三層信任狀態（飯店已確認／初步偵測／尚無資訊），
+ * 而非絕對合格／不合格（1.3 節）。
+ *
+ * 新增或修改面向顧客的文案時，不得使用「認證」、「認證通過」、
+ * 「合格」等具有認證意涵的措辭。狀態文字一律取自
+ * `constants/assessment.ts` 的 SOURCE_DISPLAY_STYLE 與 STATUS_DISPLAY。
+ */
+
 export const BRAND = {
+  // TODO 產品名稱中的「實測」仍有過度宣稱之虞 —— 企劃書 1.2 節指出 AI 不產生
+  // 精確數值判定，「實測」一詞暗示了現場量測。更名屬於品牌決策，尚未處理。
   name: 'AI 空間安全實測',
   shortName: 'AI 實測',
-  tagline: '無障礙空間第三方認證入口',
+  tagline: '無障礙空間資訊參考平台',
 } as const
 
 /** 左側 icon rail */
@@ -18,8 +30,8 @@ export const RAIL_ITEMS = [
 ] as const
 
 export const NAV = {
-  certifiedBadge: 'AI 認證通過',
-  auditNote: '本月已完成 1,284 個空間實測',
+  certifiedBadge: '飯店已確認資訊',
+  auditNote: '本月已更新 1,284 個空間資訊',
   searchPlaceholder: '搜尋飯店、地區或房型',
   profileName: '訪客',
   profileInitial: 'G',
@@ -35,7 +47,9 @@ export const VIEW_MODES = [
 export type ViewModeId = (typeof VIEW_MODES)[number]['id']
 
 export const MAIN_STAGE = {
-  certifiedPill: 'AI 認證通過',
+  certifiedPill: '飯店已確認資訊',
+  /** 尚無資訊時顯示的佔位符 —— 不以推測值填充（企劃書 1.3 節） */
+  noDataValue: '—',
   routeStartLabel: '入口',
   routeEndLabel: '床側／浴室',
   crosshairCaption: '主動線淨寬',
@@ -45,11 +59,12 @@ export const MAIN_STAGE = {
   thresholdCardHint: '門檻高度低於 2cm 判定為安全',
   thresholdUnit: 'cm',
   spaceTypeLabel: '空間類型',
-  hotspotHint: '點擊編號查看實測數據',
-  passLabel: '通過',
-  warnLabel: '注意',
+  hotspotHint: '點擊編號查看空間資訊',
   closeLabel: '關閉',
 } as const
+// 原本的 passLabel / warnLabel 已移除：判定狀態的文字現在由
+// constants/assessment.ts 的 STATUS_DISPLAY 單一來源提供，且已擴為三態。
+// 這兩個常數原本也沒有任何元件使用。
 
 export const CONVERSION = {
   priceLabel: '官網直訂',
@@ -64,12 +79,12 @@ export const CONVERSION = {
 } as const
 
 export const SIDEBAR = {
-  title: '合作認證飯店',
-  mapCaption: '認證據點分布',
+  title: '合作飯店',
+  mapCaption: '合作飯店分布',
   filterLabel: '快速篩選',
   filterAllLabel: '全部',
   emptyLabel: '沒有符合條件的飯店',
-  certifiedSpacesLabel: '已認證',
+  certifiedSpacesLabel: '已確認',
   spacesUnit: '個空間',
   countUnit: '間',
   ratingLabel: '評分',
@@ -97,10 +112,25 @@ export const DETAIL = {
   taxLabel: '稅金與服務費',
   totalLabel: '合計',
   nightsLabel: '晚',
-  certifiedSince: '認證起始',
-  auditCountLabel: '實測項目',
+  certifiedSince: '資訊提供起始',
+  auditCountLabel: '空間資訊項目',
   auditCountUnit: '項',
-  certifiedSpacesShort: '認證空間',
+  certifiedSpacesShort: '已確認空間',
+} as const
+
+/**
+ * 免責聲明。企劃書 11.4 節：正式上線前需請法律顧問確認措辭，明確表達
+ * 「本平台資訊僅供參考，非官方認證」。
+ *
+ * TODO 以下為暫定文字，**尚未經法務確認**，且目前未接進任何畫面。
+ * 上線前必須確認措辭並決定顯示位置。
+ */
+export const DISCLAIMER = {
+  short: '本平台資訊僅供參考，非官方無障礙認證',
+  long:
+    '本平台呈現的無障礙空間資訊，來源為飯店自行提供確認或系統自照片初步偵測，' +
+    '並非官方無障礙認證，亦不構成任何合格與否的判定。實際空間條件請於入住前' +
+    '直接向飯店確認。',
 } as const
 
 export const CALENDAR = {
@@ -112,15 +142,15 @@ export const CALENDAR = {
 
 export const FILMSTRIP = {
   title: '空間照片',
-  subtitle: '點擊切換實測畫面',
-  certifiedTip: '已通過實測',
+  subtitle: '點擊切換空間畫面',
+  certifiedTip: '飯店已確認',
 } as const
 
 export const WIDGET = {
   triggerLabel: 'AI 空間安全實測',
   hoverTip: '為長輩與寶貝尋找最安全的房型',
   panelTitle: 'AI 空間安全實測',
-  panelSubtitle: '本房型無障礙實測摘要',
+  panelSubtitle: '本房型無障礙資訊摘要',
   closeLabel: '關閉',
   embedNote: '此元件可嵌入飯店官網',
 } as const
