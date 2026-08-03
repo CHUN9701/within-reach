@@ -146,14 +146,14 @@ export default function HotspotPopover({ hotspot, index, onClose }: Props) {
           <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-medium text-white">
             {index + 1}
           </span>
-          <span className="text-[13px] font-medium leading-5 text-neutral-900">
+          <span className="text-[13px] font-medium leading-5 text-ink-900">
             {hotspot.label}
           </span>
           <button
             type="button"
             onClick={onClose}
             aria-label={MAIN_STAGE.closeLabel}
-            className="ml-auto -mr-1 -mt-1 rounded-full p-1 text-neutral-500 transition hover:bg-white/70 hover:text-neutral-800"
+            className="ml-auto -mr-1 -mt-1 rounded-full p-1 text-ink-600 transition hover:bg-white/70 hover:text-ink-800"
           >
             <X className="h-3.5 w-3.5" strokeWidth={2} />
           </button>
@@ -179,7 +179,7 @@ export default function HotspotPopover({ hotspot, index, onClose }: Props) {
                   父層的 overflow-hidden 裁掉。
                 */}
                 <div className="min-w-0">
-                  <dt className="truncate text-[11px] font-light text-neutral-500">
+                  <dt className="truncate text-[11px] font-light text-ink-600">
                     {metric.name}
                   </dt>
                   {/*

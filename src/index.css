@@ -198,29 +198,128 @@
 }
 
 /*
- * 磨砂玻璃面板。背景是近乎純白的刷紋，因此邊界完全靠
- * 「內側高光 + 外側深灰投影」界定，模擬 Vision Pro 的斜切玻璃邊緣。
+ * 液態玻璃面板。
+ *
+ * 玻璃本體刻意做得很透（白色覆蓋 0.06~0.28）——玻璃要有東西可透才像玻璃，
+ * 被折射的光源是 AmbientBackground 的模糊色塊。
+ *
+ * 立體感的三個來源：
+ *   1. inset 頂部銳利高光（0 1.5px）：玻璃上緣的反光
+ *   2. inset 底部透光暈開（0 -8px 14px 藍調）：光從下方穿透玻璃的散射
+ *   3. ::after 頂部高光弧：玻璃表面的環境反射
+ *
+ * 對比度驗算（文字用 ink-900 #1D354A，取玻璃最透的 0.06 段並計入
+ * brightness(1.08)）：
+ *   主藍色塊上 7.26／淺藍色塊上 10.58／白色塊上 12.65／深藍色塊上 7.07
+ * 全部通過 AA。這是因為色塊是半透明疊在淺底上，最深處不會到飽和藍。
+ *
+ * ⚠️ 反例：若背景直接用飽和 #4670C5，同樣的玻璃只有 3.40，不通過。
+ * 所以背景必須維持「淺底 + 半透明色塊」的結構，不能改成飽和漸層。
  */
 @utility glass {
-  background-color: rgb(255 255 255 / 0.55);
-  backdrop-filter: blur(28px) saturate(105%);
-  border: 1px solid rgb(255 255 255 / 0.8);
+  position: relative;
+  background: linear-gradient(
+    135deg,
+    rgb(255 255 255 / 0.28),
+    rgb(255 255 255 / 0.06) 45%,
+    rgb(255 255 255 / 0.22)
+  );
+  backdrop-filter: blur(6px) saturate(220%) brightness(1.08);
+  -webkit-backdrop-filter: blur(6px) saturate(220%) brightness(1.08);
+  border: 1px solid rgb(255 255 255 / 0.75);
   border-radius: var(--radius-3xl);
   box-shadow:
-    0 24px 60px -24px rgb(0 0 0 / 0.28),
-    0 6px 16px -8px rgb(0 0 0 / 0.12),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.85),
-    inset 0 -1px 0 0 rgb(0 0 0 / 0.04);
+    inset 0 1.5px 1px rgb(255 255 255 / 0.95),
+    inset 0 -8px 14px rgb(210 225 250 / 0.35),
+    inset 0 -1px 3px rgb(30 60 100 / 0.08),
+    0 14px 30px rgb(70 112 197 / 0.2),
+    0 2px 6px rgb(30 60 100 / 0.12);
+
+  /*
+   * 邊緣色散：conic-gradient 描邊模擬玻璃邊緣的彩色光折射。
+   * 用遮罩挖掉內部只留 1.4px 邊框，不做真實光線運算。
+   */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.4px;
+    background: conic-gradient(
+      from 200deg,
+      rgb(255 255 255 / 0.95) 0deg,
+      rgb(140 190 255 / 0.6) 60deg,
+      rgb(255 255 255 / 0.15) 120deg,
+      rgb(255 255 255 / 0.15) 200deg,
+      rgb(70 112 197 / 0.45) 260deg,
+      rgb(255 255 255 / 0.95) 360deg
+    );
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* 頂部細長高光弧，模擬玻璃表面反光 */
+  &::after {
+    content: '';
+    position: absolute;
+    top: 4%;
+    left: 8%;
+    right: 8%;
+    height: 38%;
+    max-height: 120px;
+    border-radius: 999px 999px 60% 60% / 100% 100% 30% 30%;
+    background: linear-gradient(
+      180deg,
+      rgb(255 255 255 / 0.5),
+      rgb(255 255 255 / 0) 90%
+    );
+    pointer-events: none;
+    mix-blend-mode: screen;
+    z-index: 0;
+  }
+
+  /*
+   * 面板內容必須疊在兩個裝飾層之上，否則高光弧會蓋住文字。
+   * 這裡不用 overflow: hidden——大面板內部有可捲動的縮圖列與側欄，
+   * 裁切會破壞捲動；改用 z-index 分層，且高光弧本身是內縮的不會溢出。
+   */
+  & > * {
+    position: relative;
+    z-index: 1;
+  }
 }
 
 /** 面板內的凹陷元素（搜尋框、縮圖槽） */
 @utility glass-inset {
-  background-color: rgb(255 255 255 / 0.45);
-  border: 1px solid rgb(255 255 255 / 0.7);
+  background: linear-gradient(
+    160deg,
+    rgb(255 255 255 / 0.5),
+    rgb(255 255 255 / 0.15)
+  );
+  backdrop-filter: blur(4px) saturate(200%);
+  -webkit-backdrop-filter: blur(4px) saturate(200%);
+  border: 1px solid rgb(255 255 255 / 0.6);
   border-radius: 999px;
   box-shadow:
-    inset 0 1px 3px 0 rgb(0 0 0 / 0.08),
-    0 1px 0 0 rgb(255 255 255 / 0.7);
+    inset 0 1px 1px rgb(255 255 255 / 0.9),
+    inset 0 -3px 5px rgb(30 60 100 / 0.05),
+    0 2px 6px rgb(30 60 100 / 0.06);
+}
+
+/*
+ * 深色球體：icon 容器、頭像。玻璃面板上的實體感重點。
+ * 白色圖示於此的對比度：外緣 14.10、中心 4.81，都通過。
+ */
+@utility glass-orb {
+  background: radial-gradient(circle at 35% 30%, #3a6ea8, #0d2540 70%);
+  box-shadow:
+    inset 0 2px 3px rgb(255 255 255 / 0.25),
+    inset 0 -3px 6px rgb(0 0 0 / 0.5),
+    0 3px 8px rgb(0 0 0 / 0.25);
+  color: #f4f4f6;
 }
 
 /*
@@ -235,40 +334,40 @@
 @utility glass-button {
   position: relative;
   background: linear-gradient(
-    135deg,
-    var(--glass-btn-top),
-    var(--glass-btn-bottom)
+    160deg,
+    rgb(255 255 255 / 0.5),
+    rgb(255 255 255 / 0.15)
   );
-  backdrop-filter: blur(12px) saturate(180%);
-  -webkit-backdrop-filter: blur(12px) saturate(180%);
+  backdrop-filter: blur(4px) saturate(200%);
+  -webkit-backdrop-filter: blur(4px) saturate(200%);
   border-radius: 999px;
-  border: 1px solid rgb(255 255 255 / 0.5);
+  border: 1px solid rgb(255 255 255 / 0.6);
   box-shadow:
-    inset 0 1px 1px rgb(255 255 255 / 0.6),
-    inset 0 -1px 1px rgb(0 0 0 / 0.05),
-    0 4px 12px rgb(70 112 197 / 0.15),
-    0 1px 3px rgb(0 0 0 / 0.1);
+    inset 0 1px 1px rgb(255 255 255 / 0.95),
+    inset 0 -3px 6px rgb(30 60 100 / 0.05),
+    0 2px 6px rgb(30 60 100 / 0.06);
   transition:
     box-shadow 0.2s ease,
-    transform 0.2s ease,
+    transform 0.15s ease,
     background 0.2s ease,
     color 0.2s ease;
 
-  /* 極細漸層邊框，模擬玻璃邊緣的藍紫色光暈折射 */
+  /* 邊緣色散描邊，與 glass 面板同一組參數保持全站一致 */
   &::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    padding: 1px;
-    background: linear-gradient(
-      135deg,
-      rgb(255 255 255 / 0.75),
-      rgb(70 112 197 / 0.25) 45%,
-      rgb(150 130 220 / 0.2) 70%,
-      rgb(255 255 255 / 0.5)
+    padding: 1.2px;
+    background: conic-gradient(
+      from 200deg,
+      rgb(255 255 255 / 0.95) 0deg,
+      rgb(140 190 255 / 0.6) 60deg,
+      rgb(255 255 255 / 0.15) 120deg,
+      rgb(255 255 255 / 0.15) 200deg,
+      rgb(70 112 197 / 0.45) 260deg,
+      rgb(255 255 255 / 0.95) 360deg
     );
-    /* 只留邊框：用遮罩挖掉內部 */
     mask:
       linear-gradient(#000 0 0) content-box exclude,
       linear-gradient(#000 0 0);
@@ -276,12 +375,20 @@
   }
 
   &:hover {
+    background: linear-gradient(
+      160deg,
+      rgb(255 255 255 / 0.62),
+      rgb(255 255 255 / 0.24)
+    );
     box-shadow:
-      inset 0 1px 1px rgb(255 255 255 / 0.8),
-      inset 0 -1px 1px rgb(0 0 0 / 0.05),
-      0 6px 16px rgb(70 112 197 / 0.25),
-      0 2px 4px rgb(0 0 0 / 0.15);
-    transform: translateY(-1px);
+      inset 0 1px 1px rgb(255 255 255 / 1),
+      inset 0 -3px 6px rgb(30 60 100 / 0.06),
+      0 6px 16px rgb(70 112 197 / 0.22);
+    transform: translateY(-2px);
+  }
+
+  &:active {
+    transform: translateY(0) scale(0.99);
   }
 
   /* 鍵盤 focus 必須看得見。玻璃質感不能犧牲鍵盤操作的可見性 */
@@ -322,15 +429,33 @@
   }
 }
 
+/*
+ * 深色玻璃卡片（「飯店已確認資訊」摘要卡、「官網直訂」轉換列）。
+ *
+ * 由炭黑改為藍調，用規格指定的深色堆疊 #25445B → #1D354A 做漸層。
+ *
+ * alpha 由 0.82 提高到 0.94。原因是對比度：這張卡疊在流動的白↔藍背景上，
+ * 0.82 時白相位下的合成底色只有 #4c6679，卡片上的半透明白字撐不住——
+ * text-white/75 只有 4.23（AA 需 4.5）。0.94 讓合成底色維持在 #2b4155 附近，
+ * /75 提升到 6.78。
+ *
+ * 順帶記錄：原本炭黑版的 text-white/50 在白相位下只有 4.05，本來就不通過 AA。
+ * 使用此 utility 時，半透明白字請維持 /75 以上（/60 是 4.96，僅勉強通過）。
+ */
 @utility glass-dark {
-  background-color: rgb(18 18 20 / 0.82);
+  background-image: linear-gradient(
+    135deg,
+    rgb(37 68 91 / 0.94),
+    rgb(29 53 74 / 0.96)
+  );
   backdrop-filter: blur(28px);
-  border: 1px solid rgb(255 255 255 / 0.16);
+  border: 1px solid rgb(255 255 255 / 0.18);
   border-radius: var(--radius-3xl);
   color: white;
   box-shadow:
-    0 24px 60px -24px rgb(0 0 0 / 0.55),
-    inset 0 1px 0 0 rgb(255 255 255 / 0.14);
+    0 24px 60px -24px rgb(29 53 74 / 0.55),
+    0 4px 16px -8px rgb(70 112 197 / 0.3),
+    inset 0 1px 0 0 rgb(255 255 255 / 0.16);
 }
 
 /**

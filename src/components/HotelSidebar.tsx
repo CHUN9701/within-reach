@@ -42,14 +42,14 @@ export default function HotelSidebar({
       <div className="relative flex min-h-0 flex-1 flex-col">
         <header className="px-4 pb-3 pt-4">
           <div className="flex items-baseline gap-2">
-            <h2 className="text-[15px] font-medium text-neutral-900">
+            <h2 className="text-[15px] font-medium text-ink-900">
               {SIDEBAR.title}
             </h2>
             <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-medium tabular-nums text-white">
               {filteredHotels.length} {SIDEBAR.countUnit}
             </span>
           </div>
-          <p className="mt-0.5 text-[10px] font-light text-neutral-500">
+          <p className="mt-0.5 text-[10px] font-light text-ink-600">
             {SIDEBAR.mapCaption}
           </p>
 
@@ -74,7 +74,7 @@ export default function HotelSidebar({
         {/* 飯店卡列 */}
         <div className="scroll-slim flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-3 pb-4">
           {filteredHotels.length === 0 ? (
-            <p className="mt-8 text-center text-[12px] font-light text-neutral-500">
+            <p className="mt-8 text-center text-[12px] font-light text-ink-600">
               {SIDEBAR.emptyLabel}
             </p>
           ) : (
@@ -105,7 +105,7 @@ export function HotelStrip({
   return (
     <section className="glass shrink-0 px-4 py-4 xl:hidden">
       <header className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h2 className="text-[14px] font-medium text-neutral-900">
+        <h2 className="text-[14px] font-medium text-ink-900">
           {SIDEBAR.title}
         </h2>
         <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-medium tabular-nums text-white">
@@ -129,7 +129,7 @@ export function HotelStrip({
       </header>
 
       {filteredHotels.length === 0 ? (
-        <p className="py-6 text-center text-[12px] font-light text-neutral-500">
+        <p className="py-6 text-center text-[12px] font-light text-ink-600">
           {SIDEBAR.emptyLabel}
         </p>
       ) : (
@@ -166,7 +166,7 @@ export function FilterPill({
       className={`rounded-full px-3 py-1.5 text-[11px] transition ${
         active
           ? 'bg-brand-600 font-medium text-white shadow-sm shadow-black/20'
-          : 'bg-white/55 font-light text-neutral-600 ring-1 ring-white/70 hover:bg-white/80'
+          : 'bg-white/55 font-light text-ink-700 ring-1 ring-white/70 hover:bg-white/80'
       }`}
     >
       {label}

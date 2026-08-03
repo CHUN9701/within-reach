@@ -40,7 +40,45 @@ const TEXTURE = {
 
 export default function AmbientBackground() {
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-white">
+    <div
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      style={{ backgroundColor: '#eef2f8' }}
+    >
+      {/*
+        被折射的光源：四團模糊色塊。玻璃要有東西可透才像玻璃——面板的
+        backdrop-filter 折射的就是這幾團。
+
+        ⚠️ 色塊必須是半透明疊在淺底 #eef2f8 上，不能改成飽和實色。
+        實算：半透明色塊上，玻璃面板的 ink-900 文字對比度為 7.07~12.65（通過
+        AA）；若改成飽和 #4670C5，同樣的玻璃只有 3.40（不通過）。這是結構性
+        的限制，不是可調的美感參數。
+
+        動畫沿用原本的 animate-drift（40s ease-in-out alternate），
+        色塊隨之緩慢流動。
+      */}
+      <div
+        aria-hidden="true"
+        className="animate-drift absolute -inset-[10%]"
+        style={{ filter: 'blur(60px)' }}
+      >
+        <div
+          className="absolute rounded-full"
+          style={{ width: 340, height: 340, left: '8%', top: '12%', background: '#4670C5', opacity: 0.5 }}
+        />
+        <div
+          className="absolute rounded-full"
+          style={{ width: 300, height: 300, right: '10%', top: '6%', background: '#9fc6f0', opacity: 0.55 }}
+        />
+        <div
+          className="absolute rounded-full"
+          style={{ width: 320, height: 320, left: '15%', bottom: '8%', background: '#ffffff', opacity: 0.6 }}
+        />
+        <div
+          className="absolute rounded-full"
+          style={{ width: 280, height: 280, right: '15%', bottom: '4%', background: '#1D354A', opacity: 0.35 }}
+        />
+      </div>
+
       {/* 第 1 層：刷痕紋理（極慢漂浮，製造呼吸感） */}
       <svg
         aria-hidden="true"
@@ -104,27 +142,28 @@ export default function AmbientBackground() {
           </filter>
 
           {/*
-            底層走向：左上純白 → 中段淺藍 → 右下深藍。
-            色停數量比原本多兩個，是為了讓白到深藍的過渡像雲霧一樣連續，
-            避免 65%→100% 直接從淺藍跳到飽和藍出現硬邊。
-            深藍 #4670C5 只在 100% 出現，對應原本 #ededed 的位置。
+            底層只負責極淡的明暗走向，**不負責顏色**——顏色由上方的模糊色塊
+            提供。刻意維持在很淺的藍白區間：若這一層本身就飽和，會蓋掉色塊
+            的層次，也會讓玻璃面板上的文字對比度掉到不通過。
           */}
           <linearGradient id="brushBase" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="28%" stopColor="#f4f8fc" />
-            <stop offset="52%" stopColor="#d6e4f0" />
-            <stop offset="74%" stopColor="#a8c1e4" />
-            <stop offset="90%" stopColor="#7a9bd6" />
-            <stop offset="100%" stopColor="#4670c5" />
+            <stop offset="35%" stopColor="#f4f7fb" />
+            <stop offset="65%" stopColor="#fbfcfe" />
+            <stop offset="100%" stopColor="#e8eef6" />
           </linearGradient>
         </defs>
 
-        <rect width="100%" height="100%" fill="url(#brushBase)" />
+        <rect width="100%" height="100%" fill="url(#brushBase)" opacity="0.55" />
+        {/*
+          紋理透明度由 0.85 降到 0.4：色塊現在是視覺主體，刷紋退為極淡的
+          質地層。太強會讓玻璃透出來的畫面變髒，也會削弱色塊的層次。
+        */}
         <rect
           width="100%"
           height="100%"
           filter="url(#brushTexture)"
-          opacity="0.85"
+          opacity="0.4"
           style={{ mixBlendMode: 'multiply' }}
         />
       </svg>

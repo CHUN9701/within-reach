@@ -27,12 +27,12 @@ export default function TourCalendar({
   return (
     <div className="min-w-0 flex-1">
       <div className="mb-2 flex items-baseline gap-3">
-        <h3 className="text-[11px] font-light tracking-wide text-neutral-500">
+        <h3 className="text-[11px] font-light tracking-wide text-ink-600">
           {CALENDAR.title}
         </h3>
-        <span className="text-[11px] font-light tabular-nums text-neutral-600">
+        <span className="text-[11px] font-light tabular-nums text-ink-700">
           {checkin} → {checkout}
-          <span className="ml-1.5 text-neutral-400">
+          <span className="ml-1.5 text-ink-500">
             {STAY_NIGHTS} {CALENDAR.nightsUnit}
           </span>
         </span>
@@ -50,12 +50,12 @@ export default function TourCalendar({
               className={`flex h-[52px] w-[46px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-2xl transition ${
                 active
                   ? 'bg-brand-600 text-white shadow-md shadow-black/20'
-                  : 'bg-white/50 text-neutral-600 ring-1 ring-white/70 hover:bg-white/80'
+                  : 'bg-white/50 text-ink-700 ring-1 ring-white/70 hover:bg-white/80'
               }`}
             >
               <span
                 className={`text-[10px] font-light ${
-                  active ? 'text-white/70' : 'text-neutral-400'
+                  active ? 'text-white/85' : 'text-ink-500'
                 }`}
               >
                 {CALENDAR.weekdays[date.getDay()]}

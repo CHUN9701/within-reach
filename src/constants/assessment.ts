@@ -62,25 +62,30 @@ export const SOURCE_DISPLAY_STYLE: Record<AssessmentSource, SourceStyle> = {
     icon: 'solid',
     label: '飯店已確認',
     hint: '此數值由飯店確認或現場實測，可信度最高',
-    container: 'border border-neutral-900/15 bg-white/65',
-    value: 'text-neutral-900',
-    badge: 'border border-neutral-900/20 bg-neutral-900/5 text-neutral-700',
+    container: 'border border-ink-900/20 bg-white/70',
+    value: 'text-ink-900', // 白底 12.65
+    badge: 'border border-ink-900/25 bg-ink-900/8 text-ink-900',
   },
   ai_detected: {
     icon: 'dashed',
     label: '系統初步偵測，建議洽詢',
     hint: '系統自照片初步偵測，數值僅供趨勢參考，入住前建議向飯店確認',
-    container: 'border border-dashed border-neutral-900/25 bg-white/40',
-    value: 'text-neutral-600',
-    badge: 'border border-dashed border-neutral-900/25 bg-white/50 text-neutral-600',
+    container: 'border border-dashed border-ink-900/30 bg-white/55',
+    value: 'text-ink-700', // 白底 10.21
+    badge: 'border border-dashed border-ink-900/30 bg-white/60 text-ink-700',
   },
   unverified: {
     icon: 'faded',
     label: '尚無資訊',
     hint: '尚未取得此項資訊。此處不作推測，請直接洽詢飯店',
-    container: 'border border-neutral-900/10 bg-white/25',
-    value: 'text-neutral-400',
-    badge: 'border border-neutral-900/10 bg-white/30 text-neutral-400',
+    /*
+     * 原本用 Tailwind 的 neutral-400（#9ca3af）—— 白底只有 2.54，AA 不通過。
+     * 「淡化」不等於「看不清」：這一層的弱化由線型與圖示承擔，文字本身
+     * 仍必須可讀。改用 ink-500（白底 6.03），既通過 AA 又明顯淺於上兩層。
+     */
+    container: 'border border-ink-900/12 bg-white/40',
+    value: 'text-ink-500', // 白底 6.03
+    badge: 'border border-ink-900/15 bg-white/45 text-ink-500',
   },
 }
 

@@ -45,15 +45,15 @@ export default function MainStage({
       {/* ---------- 頂列：搜尋 / 頭像 / 位置 ---------- */}
       <header className="flex shrink-0 items-center gap-3">
         <div className="glass-inset flex min-w-0 flex-1 items-center gap-2 px-4 py-2.5">
-          <Search className="h-4 w-4 shrink-0 text-neutral-400" strokeWidth={1.5} />
+          <Search className="h-4 w-4 shrink-0 text-ink-500" strokeWidth={1.5} />
           <input
             type="search"
             placeholder={NAV.searchPlaceholder}
-            className="min-w-0 flex-1 bg-transparent text-[13px] font-light text-neutral-700 outline-none placeholder:text-neutral-400"
+            className="min-w-0 flex-1 bg-transparent text-[13px] font-light text-ink-700 outline-none placeholder:text-ink-500"
           />
         </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/50 px-3 py-2 text-[12px] font-light text-neutral-600 ring-1 ring-white/70">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/50 px-3 py-2 text-[12px] font-light text-ink-700 ring-1 ring-white/70">
           <MapPin className="h-3.5 w-3.5" strokeWidth={1.5} />
           {hotel.region}
         </span>
@@ -93,7 +93,7 @@ export default function MainStage({
 
             <div className="pointer-events-none absolute right-4 top-4 flex items-center gap-2">
               {mode === 'hotspots' && (
-                <span className="rounded-full bg-white/75 px-3 py-1 text-[11px] font-light text-neutral-700 backdrop-blur-sm">
+                <span className="rounded-full bg-white/75 px-3 py-1 text-[11px] font-light text-ink-700 backdrop-blur-sm">
                   {MAIN_STAGE.hotspotHint}
                 </span>
               )}
@@ -106,8 +106,8 @@ export default function MainStage({
             {/* 側掛數據卡：迴轉半徑 */}
             <div className="pointer-events-none absolute left-3 top-1/2 hidden w-[136px] -translate-y-1/2 rounded-3xl border border-white/70 bg-white/70 p-3 shadow-lg shadow-black/15 backdrop-blur-xl 2xl:block">
               <div className="mb-1 flex items-center gap-1.5">
-                <RotateCcw className="h-3.5 w-3.5 text-neutral-500" strokeWidth={1.5} />
-                <span className="text-[10px] font-light text-neutral-500">
+                <RotateCcw className="h-3.5 w-3.5 text-ink-600" strokeWidth={1.5} />
+                <span className="text-[10px] font-light text-ink-600">
                   {MAIN_STAGE.turningCardTitle}
                 </span>
               </div>
@@ -122,7 +122,7 @@ export default function MainStage({
                 radiusCm={photo.turningRadiusCm ?? 0}
                 pass={turningPass}
               />
-              <p className="mt-1 text-[9px] font-light leading-3.5 text-neutral-500">
+              <p className="mt-1 text-[9px] font-light leading-3.5 text-ink-600">
                 {MAIN_STAGE.turningCardHint}
               </p>
             </div>
@@ -130,8 +130,8 @@ export default function MainStage({
             {/* 側掛數據卡：高低差 */}
             <div className="pointer-events-none absolute right-3 top-1/2 hidden w-[136px] -translate-y-1/2 rounded-3xl border border-white/70 bg-white/70 p-3 shadow-lg shadow-black/15 backdrop-blur-xl 2xl:block">
               <div className="mb-1 flex items-center gap-1.5">
-                <Ruler className="h-3.5 w-3.5 text-neutral-500" strokeWidth={1.5} />
-                <span className="text-[10px] font-light text-neutral-500">
+                <Ruler className="h-3.5 w-3.5 text-ink-600" strokeWidth={1.5} />
+                <span className="text-[10px] font-light text-ink-600">
                   {MAIN_STAGE.thresholdCardTitle}
                 </span>
               </div>
@@ -147,7 +147,7 @@ export default function MainStage({
                 heightCm={photo.thresholdCm ?? 0}
                 pass={thresholdPass}
               />
-              <p className="mt-1 text-[9px] font-light leading-3.5 text-neutral-500">
+              <p className="mt-1 text-[9px] font-light leading-3.5 text-ink-600">
                 {MAIN_STAGE.thresholdCardHint}
               </p>
             </div>
@@ -177,7 +177,7 @@ export default function MainStage({
                   className={`rounded-full px-5 py-2 text-[12px] transition ${
                     mode === item.id
                       ? 'bg-brand-600 font-medium text-white shadow-md shadow-black/20'
-                      : 'font-light text-neutral-600 hover:bg-white/70'
+                      : 'font-light text-ink-700 hover:bg-white/70'
                   }`}
                 >
                   {item.label}

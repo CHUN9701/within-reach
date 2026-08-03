@@ -20,10 +20,10 @@ export default function PhotoFilmstrip({
   return (
     <aside className="glass hidden w-[140px] shrink-0 flex-col px-3 py-4 lg:flex">
       <header className="mb-3 px-1">
-        <h2 className="text-[13px] font-medium text-neutral-800">
+        <h2 className="text-[13px] font-medium text-ink-800">
           {FILMSTRIP.title}
         </h2>
-        <p className="mt-0.5 text-[10px] font-light text-neutral-500">
+        <p className="mt-0.5 text-[10px] font-light text-ink-600">
           {FILMSTRIP.subtitle}
         </p>
       </header>

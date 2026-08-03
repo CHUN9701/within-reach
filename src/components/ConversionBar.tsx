@@ -38,11 +38,11 @@ export default function ConversionBar({
       <div className="min-w-[8.5rem]">
         {priceReady ? (
           <div className="animate-fade-in">
-            <div className="text-[11px] font-light text-white/55">
+            <div className="text-[11px] font-light text-white/80">
               {CONVERSION.priceLabel}
             </div>
             <div className="flex items-baseline gap-1">
-              <span className="text-[13px] font-light text-white/70">
+              <span className="text-[13px] font-light text-white/85">
                 {CONVERSION.currency}
               </span>
               <span
@@ -52,7 +52,7 @@ export default function ConversionBar({
               >
                 {hotel.price.toLocaleString('zh-TW')}
               </span>
-              <span className="text-[11px] font-light text-white/55">
+              <span className="text-[11px] font-light text-white/80">
                 {CONVERSION.perNight}
               </span>
             </div>
@@ -98,7 +98,7 @@ export default function ConversionBar({
         <button
           type="button"
           onClick={handleBooking}
-          className={`group inline-flex items-center gap-2 rounded-full bg-white font-medium text-neutral-900 shadow-lg shadow-black/25 transition hover:bg-neutral-100 active:scale-[0.98] ${
+          className={`group inline-flex items-center gap-2 rounded-full bg-white font-medium text-ink-900 shadow-lg shadow-black/25 transition hover:bg-neutral-100 active:scale-[0.98] ${
             compact
               ? 'w-full justify-center px-5 py-3 text-sm'
               : 'px-6 py-3.5 text-[13px]'

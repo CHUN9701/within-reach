@@ -38,17 +38,17 @@ export default function HotelCard({
 
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
-            <h3 className="truncate text-[13px] font-medium text-neutral-900">
+            <h3 className="truncate text-[13px] font-medium text-ink-900">
               {hotel.name}
             </h3>
-            <span className="ml-auto shrink-0 text-[11px] font-light tabular-nums text-neutral-500">
+            <span className="ml-auto shrink-0 text-[11px] font-light tabular-nums text-ink-600">
               {hotel.priceLevel}
             </span>
           </div>
 
-          <div className="mt-0.5 flex items-center gap-2 text-[10px] font-light text-neutral-500">
+          <div className="mt-0.5 flex items-center gap-2 text-[10px] font-light text-ink-600">
             <span className="truncate">{hotel.region}</span>
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-neutral-700">
+            <span className="inline-flex shrink-0 items-center gap-0.5 text-ink-700">
               <Star className="h-2.5 w-2.5 fill-neutral-700" strokeWidth={0} />
               {hotel.rating.toFixed(1)}
             </span>
@@ -58,7 +58,7 @@ export default function HotelCard({
             {hotel.tags.map((tag) => (
               <li
                 key={tag}
-                className="rounded-full border border-neutral-900/12 px-1.5 py-0.5 text-[9px] font-light text-neutral-600"
+                className="rounded-full border border-neutral-900/12 px-1.5 py-0.5 text-[9px] font-light text-ink-700"
               >
                 {tag}
               </li>
@@ -67,10 +67,10 @@ export default function HotelCard({
         </div>
       </div>
 
-      <div className="mt-2 flex items-center justify-between border-t border-neutral-900/8 pt-2 text-[10px] font-light text-neutral-500">
+      <div className="mt-2 flex items-center justify-between border-t border-neutral-900/8 pt-2 text-[10px] font-light text-ink-600">
         <span>
           {SIDEBAR.certifiedSpacesLabel}
-          <span className="mx-1 text-[12px] font-medium tabular-nums text-neutral-800">
+          <span className="mx-1 text-[12px] font-medium tabular-nums text-ink-800">
             {hotel.photos.length}
           </span>
           {SIDEBAR.spacesUnit}

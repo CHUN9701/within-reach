@@ -14,14 +14,16 @@ export default function AppHeader() {
   return (
     <header className="glass flex shrink-0 items-end justify-between gap-4 px-5 py-3.5 sm:px-7 sm:py-4">
       <div className="min-w-0">
-        <h1 className="flex items-baseline gap-2.5">
+        <h1 className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
           {/*
-            主標題用 tracking 拉開字距營造精品感。font-light 在此可行是因為
-            字級夠大（≥24px），WCAG 對大字的對比要求是 3:1，而 ink-900 於
-            玻璃合成底色最差為 4.94，仍有餘裕。
+            兩個字以不同字重排列，是常見的 wordmark 手法——同字級、同字距，
+            靠字重製造層次，比純粹放大更有設計感。
+            font-light 在此可行是因為字級夠大（≥24px）：WCAG 對大字的對比
+            要求是 3:1，而 ink-900 於玻璃合成底色最差為 4.94，仍有餘裕。
           */}
-          <span className="truncate text-2xl font-light tracking-[0.2em] text-ink-900 sm:text-[28px]">
-            {BRAND.name}
+          <span className="whitespace-nowrap text-2xl tracking-[0.16em] text-ink-900 sm:text-[27px]">
+            <span className="font-extralight">WITHIN</span>
+            <span className="font-medium"> REACH</span>
           </span>
           <span
             aria-hidden="true"

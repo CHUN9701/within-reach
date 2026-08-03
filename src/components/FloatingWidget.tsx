@@ -60,7 +60,7 @@ export default function FloatingWidget({
             <span className="relative grid h-14 w-14 place-items-center rounded-full bg-neutral-900/85 text-white shadow-xl shadow-black/35 ring-1 ring-white/25 backdrop-blur-xl transition group-hover:scale-105">
               <ScanEye className="h-6 w-6" strokeWidth={1.5} />
               <Accessibility
-                className="absolute bottom-1 right-1 h-4.5 w-4.5 rounded-full bg-white p-0.5 text-neutral-900"
+                className="absolute bottom-1 right-1 h-4.5 w-4.5 rounded-full bg-white p-0.5 text-ink-900"
                 strokeWidth={2.5}
               />
             </span>
@@ -81,10 +81,10 @@ export default function FloatingWidget({
                 <ScanEye className="h-4.5 w-4.5" strokeWidth={1.5} />
               </span>
               <div className="min-w-0 flex-1">
-                <h2 className="text-[14px] font-medium text-neutral-900">
+                <h2 className="text-[14px] font-medium text-ink-900">
                   {WIDGET.panelTitle}
                 </h2>
-                <p className="truncate text-[11px] font-light text-neutral-500">
+                <p className="truncate text-[11px] font-light text-ink-600">
                   {hotel.name}｜{hotel.roomName}
                 </p>
               </div>
@@ -92,13 +92,13 @@ export default function FloatingWidget({
                 type="button"
                 onClick={() => setOpen(false)}
                 aria-label={WIDGET.closeLabel}
-                className="rounded-full p-1.5 text-neutral-500 transition hover:bg-white/70 hover:text-neutral-800"
+                className="rounded-full p-1.5 text-ink-600 transition hover:bg-white/70 hover:text-ink-800"
               >
                 <X className="h-4 w-4" strokeWidth={1.75} />
               </button>
             </header>
 
-            <p className="text-[11px] font-light text-neutral-500">
+            <p className="text-[11px] font-light text-ink-600">
               {WIDGET.panelSubtitle}
             </p>
 
@@ -130,7 +130,7 @@ export default function FloatingWidget({
               compact
             />
 
-            <p className="text-center text-[10px] font-light text-neutral-400">
+            <p className="text-center text-[10px] font-light text-ink-500">
               {WIDGET.embedNote}
             </p>
           </aside>

@@ -42,7 +42,7 @@ export default function IconRail() {
             className={`grid h-11 w-11 place-items-center rounded-2xl transition ${
               isActive
                 ? 'bg-white/85 text-brand-700 shadow-md shadow-black/10'
-                : 'text-neutral-500 hover:bg-white/55 hover:text-neutral-800'
+                : 'text-ink-600 hover:bg-white/55 hover:text-ink-800'
             }`}
           >
             <Icon className="h-[18px] w-[18px]" strokeWidth={1.5} />
