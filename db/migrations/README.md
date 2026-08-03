@@ -7,38 +7,26 @@
 尚未建立 Supabase 專案，以下所有檔案都只經過「靜態對照 schema」檢查，
 **沒有在真實 Postgres 上跑過**。第一次套用時請在開發環境進行。
 
-## ⚠️ 前置缺口：base schema 還不存在
-
-企劃書 3.1 節定義的六張基礎表（`hotels`、`users`、`space_photos`、
-`hotspots`、`assessments`、`audit_log`）**目前沒有對應的 SQL 檔案**。
-但下面第 2、3 份 migration 會去 `ALTER` 其中兩張表：
-
-| Migration | 依賴的基礎表 |
-| --- | --- |
-| `migration_feature_type_to_fk.sql` | `hotspots`（改 `feature_type` 約束） |
-| `migration_add_accessibility_friendliness_score.sql` | `assessments`（加兩個欄位、建 view） |
-
-**所以必須先補一份 base schema migration，否則第 2、3 份會直接報錯。**
-
-寫 base schema 時注意一個順序問題：企劃書 3.1 節的 DDL 是照「概念重要性」
-排的，不是照相依性排的——`space_photos.uploaded_by` 參照 `users(id)`，
-但 `users` 在文件裡寫在 `space_photos` 後面。實際建表順序應為：
-
-```
-hotels → users → space_photos → hotspots → assessments → audit_log
-```
-
 ## 執行順序
 
-檔名沒有加數字前綴（因為三份檔案的註解裡互相以原始檔名交叉引用，
+檔名沒有加數字前綴（因為幾份檔案的註解裡互相以原始檔名交叉引用，
 改名會讓那些引用失效）。順序以本文件為準：
 
 | # | 檔案 | 內容 |
 | --- | --- | --- |
-| 0 | *（尚待補上）* | 企劃書 3.1 節的六張基礎表 |
+| 0 | `base_schema.sql` | 企劃書 3.1 節的六張基礎表 + 外鍵索引 |
 | 1 | `regulation_standards_schema_and_seed.sql` | 建 `regulation_standards` 法規門檻主表 + 42 筆 seed data。自我完備，不依賴基礎表 |
 | 2 | `migration_feature_type_to_fk.sql` | 建 `feature_catalog`，補 3 筆規範列，`hotspots.feature_type` 由 CHECK 改為外鍵 |
 | 3 | `migration_add_accessibility_friendliness_score.sql` | 建 `regulation_standard_tiers` 級距表，新增整體評分項目，`assessments` 加 `score_percent` / `regulation_tier_id`，建 `assessment_results_with_tier` view |
+
+第 0 份必須最先跑：第 2 份要 `ALTER TABLE hotspots`、第 3 份要
+`ALTER TABLE assessments`，兩張表都由第 0 份建立。第 1 份自我完備，
+順序上放第 0 份之後只是為了讓第 2 份能接著跑。
+
+`base_schema.sql` 的建表順序與企劃書 3.1 節不同：企劃書是照概念重要性
+排的，`space_photos.uploaded_by` 參照 `users(id)` 但 `users` 寫在後面，
+照抄會報錯。已改為相依性順序 `hotels → users → space_photos → hotspots
+→ assessments → audit_log`，欄位定義則刻意與企劃書保持一致。
 
 日後若導入 Supabase CLI（`supabase/migrations/<timestamp>_name.sql`），
 再一併改名並更新檔案內的交叉引用。
@@ -62,6 +50,22 @@ hotels → users → space_photos → hotspots → assessments → audit_log
    分數會以「某張照片上的某個座標點」的形式存在。但它本質上是整館級指標
    （該 feature 自己標註為不綁定 `space_type`），要存這筆分數得先造一個
    假 hotspot。可能該獨立成 `hotel_scores` 表。
+5. **`users` 表與 Supabase Auth 的關係** — 這是最優先要決定的一項。
+   `base_schema.sql` 目前照企劃書原樣讓 `users.id` 用
+   `DEFAULT gen_random_uuid()` 自行產生，但企劃書 2.1 節決定使用
+   Supabase Auth，而 Auth 自己管一張 `auth.users`。兩組 UUID 不相干的
+   後果是 **RLS policy 裡的 `auth.uid()` 永遠不會等於 `public.users.id`，
+   所有依使用者身分做的 RLS 都會失效**（條件永遠不成立，查詢一律回 0 筆）。
+   Supabase 標準做法是 `id UUID PRIMARY KEY REFERENCES auth.users(id)`，
+   對應的 DDL 已寫在 `base_schema.sql` 第 2 節的註解裡。
+6. **`assessments` 缺 `created_at`、`updated_at` 不會自動更新** — 兩者都
+   維持企劃書原樣未實作，建議的 DDL 與 trigger 寫在 `base_schema.sql`
+   第 5 節註解。沒有 `created_at` 會讓「取某 hotspot 最新評估」的查詢
+   不可靠。
+7. **`audit_log` 會擋住刪除** — `assessment_id` 的外鍵沒指定 `ON DELETE`，
+   等同 `NO ACTION`。這對稽核用途是對的，但會讓 `space_photos` /
+   `hotspots` 的 `ON DELETE CASCADE` 在有稽核紀錄時整串失敗。詳見
+   `base_schema.sql` 第 6 節註解。
 
 ## 欄位權限注意事項
 
