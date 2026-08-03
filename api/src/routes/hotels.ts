@@ -1,0 +1,143 @@
+import { Router } from 'express'
+import { withRole } from '../db.ts'
+import { ApiError } from '../lib/tiers.ts'
+
+export const hotelsRouter = Router()
+
+/**
+ * 顧客端端點。企劃書第 5 節。
+ *
+ * ⚠️ 三條不可違反的規則：
+ *
+ * 1. **一律查 public_* view，絕不查底層表。** 那些 view 排除了
+ *    ai_estimated_value 與 ai_confidence（企劃書 3.2.2 節：AI 估算值絕不
+ *    直接顯示為事實給顧客；7 節：viewer 看不到內部原始數字）。
+ *
+ * 2. **一律以 anon 角色執行。** API 以資料庫擁有者連線會繞過 RLS，
+ *    withRole('anon') 讓查詢受到與瀏覽器直連相同的限制。
+ *
+ * 3. **source 必須回傳。** 企劃書 3.2.1 節：前端要依此決定視覺樣式，
+ *    不可省略。少了它，顧客會看到沒有信任標示的數值。
+ */
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function assertUuid(value: string, field: string): void {
+  if (!UUID_RE.test(value)) {
+    throw new ApiError(400, `${field} 必須是 UUID 格式`)
+  }
+}
+
+/** GET /api/hotels — 顧客端列表 */
+hotelsRouter.get('/', async (_req, res, next) => {
+  try {
+    const hotels = await withRole('anon', async (query) => {
+      const { rows } = await query(
+        `SELECT id, name, address, lat, lng
+           FROM public_hotels
+          ORDER BY name`,
+      )
+      return rows
+    })
+    res.json({ hotels })
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** GET /api/hotels/:id — 飯店詳情，含照片與熱點 */
+hotelsRouter.get('/:id', async (req, res, next) => {
+  try {
+    assertUuid(req.params.id, 'id')
+
+    const result = await withRole('anon', async (query) => {
+      const hotel = await query(
+        `SELECT id, name, address, lat, lng
+           FROM public_hotels
+          WHERE id = $1`,
+        [req.params.id],
+      )
+      // 找不到可能是不存在，也可能是該飯店未同意公開（pdpa_consent = FALSE）。
+      // 刻意不區分這兩者——回傳「未同意公開的飯店存在」本身就是洩漏。
+      if (hotel.rows.length === 0) return null
+
+      const photos = await query(
+        `SELECT id, space_type, storage_path, captured_at
+           FROM public_space_photos
+          WHERE hotel_id = $1
+          ORDER BY created_at`,
+        [req.params.id],
+      )
+
+      const hotspots = await query(
+        `SELECT hs.id, hs.photo_id, hs.feature_type, hs.x_coord, hs.y_coord,
+                hs.ai_detected
+           FROM public_hotspots hs
+           JOIN public_space_photos sp ON sp.id = hs.photo_id
+          WHERE sp.hotel_id = $1`,
+        [req.params.id],
+      )
+
+      return {
+        ...hotel.rows[0],
+        photos: photos.rows.map((p) => ({
+          ...p,
+          hotspots: hotspots.rows.filter((h) => h.photo_id === p.id),
+        })),
+      }
+    })
+
+    if (!result) {
+      res.status(404).json({ error: '找不到該飯店' })
+      return
+    }
+    res.json(result)
+  } catch (err) {
+    next(err)
+  }
+})
+
+/** GET /api/hotels/:id/assessments — 該飯店所有無障礙評估項目 */
+hotelsRouter.get('/:id/assessments', async (req, res, next) => {
+  try {
+    assertUuid(req.params.id, 'id')
+
+    const assessments = await withRole('anon', async (query) => {
+      const { rows } = await query(
+        `SELECT a.id,
+                a.hotspot_id,
+                a.source,            -- 企劃書 3.2.1 節：不可省略
+                a.status,
+                a.confirmed_value,
+                a.regulation_threshold,
+                a.score_percent,
+                a.regulation_tier_id,
+                a.notes,
+                a.updated_at,
+                hs.feature_type,
+                hs.x_coord,
+                hs.y_coord,
+                sp.id         AS photo_id,
+                sp.space_type,
+                t.tier_label,
+                t.tier_description,
+                t.min_percent AS tier_min_percent,
+                t.max_percent AS tier_max_percent
+           FROM public_assessments a
+           JOIN public_hotspots hs      ON hs.id = a.hotspot_id
+           JOIN public_space_photos sp  ON sp.id = hs.photo_id
+           -- 級距是公開資料，anon 有 SELECT 權限
+           LEFT JOIN regulation_standard_tiers t ON t.id = a.regulation_tier_id
+          WHERE sp.hotel_id = $1
+          ORDER BY sp.space_type, hs.feature_type`,
+        [req.params.id],
+      )
+      return rows
+    })
+
+    res.json({ assessments })
+  } catch (err) {
+    next(err)
+  }
+})

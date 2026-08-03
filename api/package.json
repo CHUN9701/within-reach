@@ -1,0 +1,22 @@
+{
+  "name": "taiwan-hotel-safety-check-api",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Express API。對應開發企劃書第 5 節。",
+  "scripts": {
+    "dev": "node --watch --env-file=.env src/index.ts",
+    "start": "node --env-file=.env src/index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "pg": "^8.16.3"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.3",
+    "@types/node": "^24.10.1",
+    "@types/pg": "^8.15.6",
+    "typescript": "~6.0.2"
+  }
+}

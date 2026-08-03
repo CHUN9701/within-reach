@@ -18,6 +18,35 @@
 
 ---
 
+## 執行環境：Postgres 與 Supabase 不是二選一
+
+Supabase 跑的就是真正的 PostgreSQL，所以我們的 SQL 在本機純 Postgres 上可以完整驗證。兩者角色分工：
+
+```
+本機 PostgreSQL 17.10（埠 5433）  →  開發與測試（RLS 驗證、migration 演練、API 開發）
+Supabase                        →  正式環境（DB + Auth + Storage）
+```
+
+**對 Supabase 的專屬依賴很小**，整個 SQL 只有：
+
+| 依賴 | 數量 |
+| --- | --- |
+| `users.id REFERENCES auth.users(id)` | 1 處外鍵 |
+| `auth.uid()` | policy 裡 4 處 |
+| 其他 Supabase 專屬語法（Storage、Realtime、pgsodium…） | 0 |
+
+其餘全是標準 Postgres。離開 Supabase 的路徑也已現成 —— `db/local/auth_stub.sql` 就是 `auth.users` 與 `auth.uid()` 的替代實作，約 20 行。那個檔案原本只是為了本機測試而寫，剛好證明這層可以抽換。
+
+不用 Supabase 就得自己補 Auth、Storage、Realtime 與資料庫維運。單人、數週內要交付，這些自建不現實 —— 尤其 Auth，涉及飯店身分驗證與 PDPA，自己寫是引入風險而非省錢。
+
+### ⚠️ 兩個 Supabase 限制要先算進計畫
+
+**免費方案的專案會因閒置被暫停**（規則會變，以 pricing 頁為準；目前約一週無活動）。這對本專案是真問題 —— README 寫明 prototype 要「供投資人與飯店業主展示」，對方點連結時專案是暫停狀態就等於 demo 掛掉。要對外展示得升方案或設定期喚醒。
+
+**Storage 免費額度有限**（目前約 1GB）。10 間飯店 × 6 張照片還行，但真實飯店上傳會很快超過，而企劃書 Phase 2 還要累積數百張已標註照片訓練模型。這筆成本要預先估。
+
+---
+
 ## Stage 0 — 決策（不寫程式）
 
 這些不定案，後面每一步都會反覆改。單人的好處是不需要開會，但一樣要留下決定。
