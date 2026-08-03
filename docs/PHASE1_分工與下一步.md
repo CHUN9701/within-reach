@@ -1,7 +1,19 @@
 # Phase 1 分工與下一步
 
-對應開發企劃書第 9 節（里程碑）與第 10 節（四人分工）。
-這份文件的用途是讓四個人**現在就能各自開工**，不必等一次全員會議。
+對應開發企劃書第 9 節（里程碑）與第 10 節（分工）。
+這份文件的用途是讓三個人**現在就能各自開工**，不必等一次全員會議。
+
+## 人員與負責範圍
+
+企劃書第 10 節原本規劃四人（A/B/C/D），實際執行為三人，其中 B 與 D 合併：
+
+| GitHub | 企劃書代號 | 負責範圍 |
+| --- | --- | --- |
+| [@billydayo](https://github.com/billydayo) | A | 資料庫 schema、後端 API、評估判定邏輯 |
+| [@susarahsu-jpg](https://github.com/susarahsu-jpg) | C | 飯店管理後台、確認流程表單 |
+| [@CHUN9701](https://github.com/CHUN9701) | B + D | 共用 UI 元件、三層信任視覺呈現、顧客端外殼、部署 |
+
+Code review 不是獨立的角色 — **誰負責那塊程式碼，就 review 那塊的 PR**。所以資料庫與後端的 PR 由 @billydayo review，前端共用元件與 API 契約相關的 PR 由 @CHUN9701 review。
 
 ---
 
@@ -20,7 +32,7 @@
 
 ---
 
-## 二、唯一的阻塞項：`users` 表要不要改（成員 A，最優先）
+## 二、唯一的阻塞項：`users` 表要不要改（@billydayo，最優先）
 
 **這一項沒決定，所有 RLS policy 都不能寫。**
 
@@ -48,7 +60,7 @@ CREATE TABLE users (
 
 ## 三、Day 0 全員共同事項：型別對齊
 
-企劃書 4.2 節說這是四人平行開發不互相打架的基礎。但**現有 prototype 的資料結構跟資料庫對不上**，以下每一項都要有人決定，否則四個人會各自寫轉換邏輯：
+企劃書 4.2 節說這是平行開發不互相打架的基礎。但**現有 prototype 的資料結構跟資料庫對不上**，以下每一項都要有人決定，否則三個人會各自寫轉換邏輯：
 
 | 項目 | 前端現況（`src/data/hotels.ts`） | 資料庫 | 要做的事 |
 | --- | --- | --- | --- |
@@ -60,13 +72,15 @@ CREATE TABLE users (
 | 數值型別 | `value: string`，含單位（如 `"82cm"`） | `NUMERIC` + `unit` 分開存 | 格式化移到顯示層 |
 | 認證起始 | `Hotel.certifiedSince` | 沒有對應欄位 | 見第六節，定位問題 |
 
-**沒有 monorepo 結構。** 企劃書 4.1 節假設 `apps/` + `packages/` 的 pnpm workspace，但 repo 目前是單一 Vite app 的扁平 `src/`。要不要重構成 monorepo 會直接影響 B、C、D 三個人怎麼放檔案，**這件事要先講定**。
+**沒有 monorepo 結構。** 企劃書 4.1 節假設 `apps/` + `packages/` 的 pnpm workspace，但 repo 目前是單一 Vite app 的扁平 `src/`。要不要重構成 monorepo 會直接影響 @susarahsu-jpg 的飯店後台放在哪、以及共用元件怎麼被兩個 app 引用，**這件事要先講定**。
+
+三人的情況下，B 與 D 由同一人負責，所以「共用元件」與「顧客端外殼」之間不需要跨人協調；真正的跨人介面只有兩處：**後端 API 契約**（@billydayo ↔ 其他兩人）與**共用元件的引用方式**（@CHUN9701 ↔ @susarahsu-jpg）。
 
 ---
 
 ## 四、各成員下一步
 
-### 成員 A — 資料庫、後端 API、判定邏輯（企劃書 3、5 節）
+### @billydayo — 資料庫、後端 API、判定邏輯（企劃書 3、5 節）
 
 1. **決定 `users` 表方案**（見第二節）— 這是全隊的阻塞項，請優先處理
 2. Review PR #1（4 份 migration），確認 schema 沒有跟你的 API 設計衝突
@@ -80,7 +94,22 @@ CREATE TABLE users (
 
 **注意**：級距實際數值還沒定，`regulation_standard_tiers` 目前是空表。填值時最低組的 `min_percent` 必須是 0、各組必須連續，否則查詢會回 0 筆。
 
-### 成員 B — 共用 UI 元件、三層信任視覺呈現（企劃書 4.2、4.3 節）
+### @susarahsu-jpg — 飯店管理後台（企劃書 4.4 節）
+
+這是 Phase 1 的重點新模組，目前 repo 裡完全沒有。可以先做，不用等後端 API 完成：
+
+1. 照片上傳介面（拖曳上傳 + 空間類型分類）
+2. 待確認清單（「收件匣」概念，對應 `GET /api/admin/hotels/:id/pending`）
+3. 逐項確認／填值表單（對應 `assessments.confirmed_value`）
+4. 儀表板（未確認項目數、上次更新時間）
+
+**Phase 1 沒有 AI。** 企劃書 5.1 節明說先讓飯店手動填值，把資料庫結構、確認流程、顧客端呈現跑順，AI 偵測等有真實資料量再導入。所以你的「AI 初判清單」在 Phase 1 是「待填值清單」。
+
+上傳照片時記得帶 `space_photos.has_reference_object` — 拍攝時有已知尺寸參考物入鏡的照片，未來 AI 估算誤差可從 15–25% 降到 5–10%（企劃書 3.2.4 節）。這個欄位在 Phase 1 沒有用途，但不趁上傳時收就永遠補不回來。
+
+共用元件的引用方式要跟 @CHUN9701 對齊（見第三節的 monorepo 問題）。
+
+### @CHUN9701 — 共用 UI 元件、三層信任視覺、顧客端外殼、部署（企劃書 4.2、4.3、8 節）
 
 1. **把 `assessments.source` 的三層信任狀態做進元件** — 這是目前前端最大的缺口，完全還沒有
    - `hotel_confirmed` → 實心圖示／實線
@@ -89,37 +118,32 @@ CREATE TABLE users (
 2. 依企劃書 4.2 節建立 `SOURCE_DISPLAY_STYLE` mapping，全隊共用，**不要在各元件裡各自寫死判斷**
 3. `src/components/HotspotPopover.tsx` 目前只判斷 `metric.status === 'pass'`（第 73、83、87 行），需要改成同時讀 `status`（三態）與 `source`（三值）
 4. `Metric.status` 補上第三態 `pending_review`
+5. 現有 prototype 的 Mock 資料改接真實 API（`src/data/hotels.ts` 是刻意設計成可替換的）
+6. Vercel 部署設定
+7. **`FloatingWidget` 延後**。企劃書 4.3 節說它的介面契約依賴主站型別穩定，主站還沒穩就先不動
 
 **請保留單色設計語言。** 參照文件建議用紅／黃／綠區分級距，但 prototype 的 README 明確寫「判定結果不靠顏色區分」，改用明度／圖示／線型三重編碼。對色盲使用者來說三重編碼本來就更好，在一個無障礙產品上尤其該保留。
 
-### 成員 C — 飯店管理後台（企劃書 4.4 節）
-
-這是 Phase 1 的重點新模組，目前 repo 裡完全沒有。可以先做，不用等後端 API：
-
-1. 照片上傳介面（拖曳上傳 + 空間類型分類）
-2. 待確認清單（「收件匣」概念，對應 `GET /api/admin/hotels/:id/pending`）
-3. 逐項確認／填值表單（對應 `assessments.confirmed_value`）
-4. 儀表板（未確認項目數、上次更新時間）
-
-**Phase 1 沒有 AI**。企劃書 5.1 節明說先讓飯店手動填值，把資料庫結構、確認流程、顧客端呈現跑順，AI 偵測等有真實資料量再導入。所以你的「AI 初判清單」在 Phase 1 是「待填值清單」。
-
-### 成員 D — 顧客端外殼、FloatingWidget、部署（企劃書 4.3、8 節）
-
-1. 現有 prototype 的 Mock 資料改接真實 API（`src/data/hotels.ts` 是刻意設計成可替換的）
-2. Vercel 部署設定
-3. **`FloatingWidget` 延後**。企劃書 4.3 節說它的介面契約依賴主站型別穩定，主站還沒穩就先不動
+因為 B 與 D 由同一人負責，型別擴充（第 1–4 項）與接 API（第 5 項）不需要跨人等待，建議**先把型別與元件改完再接 API** — 否則接 API 時得同時改型別和元件，兩件事會纏在一起。
 
 ---
 
 ## 五、Phase 1 檢查清單（企劃書 9 節）
 
-- [x] 資料庫 schema 建置 — 4 份 migration 已完成並驗證
-- [ ] `users` 表方案定案（阻塞項）
-- [ ] Supabase 專案建立並跑完 migration
-- [ ] 飯店管理後台：照片上傳 + 手動填值流程
-- [ ] 顧客端：三層信任標示呈現
-- [ ] 現有視覺元件改接真實 API
-- [ ] PDPA 同意流程（`hotels.pdpa_consent`）
+| 狀態 | 項目 | 負責 |
+| --- | --- | --- |
+| ✅ | 資料庫 schema 建置 — 4 份 migration 已完成並在 PostgreSQL 17.10 驗證 | — |
+| ⛔ | **`users` 表方案定案**（阻塞項，卡住所有 RLS） | @billydayo |
+| ⬜ | Supabase 專案建立並依序跑完 4 份 migration | @billydayo |
+| ⬜ | Express API 骨架 + 讀取端點 | @billydayo |
+| ⬜ | 顧客端用的 column 受限 view + `REVOKE` | @billydayo |
+| ⬜ | 飯店管理後台：照片上傳 + 手動填值流程 | @susarahsu-jpg |
+| ⬜ | 前端型別擴充（`source` 三值 + `status` 三態） | @CHUN9701 |
+| ⬜ | 顧客端：三層信任標示呈現 | @CHUN9701 |
+| ⬜ | 現有視覺元件改接真實 API | @CHUN9701 |
+| ⬜ | Vercel 部署設定 | @CHUN9701 |
+| ⬜ | PDPA 同意流程（`hotels.pdpa_consent`） | @billydayo + @susarahsu-jpg |
+| ⬜ | 「認證」文案定位修正（見第六節） | 需全隊先確認措辭 |
 
 ---
 
