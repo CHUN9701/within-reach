@@ -33,7 +33,7 @@ export default function HotelCard({
           src={withWidth(hotel.photos[0].url, 200)}
           alt=""
           loading="lazy"
-          className="mono-img h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-white/60"
+          className="photo-img h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-white/60"
         />
 
         <div className="min-w-0 flex-1">

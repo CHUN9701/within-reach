@@ -71,7 +71,7 @@ export function FilmstripThumb({
         src={withWidth(photo.url, 320)}
         alt=""
         loading="lazy"
-        className={`mono-img h-full w-full object-cover transition duration-500 ${
+        className={`photo-img h-full w-full object-cover transition duration-500 ${
           active ? '' : 'opacity-85 group-hover:opacity-100'
         }`}
       />

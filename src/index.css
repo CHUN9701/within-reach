@@ -184,7 +184,14 @@
     inset 0 1px 0 0 rgb(255 255 255 / 0.14);
 }
 
-/** 所有相片一律去飽和，維持嚴格單色 */
-@utility mono-img {
-  filter: grayscale(1) contrast(1.06) brightness(1.02);
+/**
+ * 相片保留原色。介面本身仍是嚴格單色，所以照片是畫面上唯一有彩度的東西——
+ * 判定結果並不依賴顏色（明度＋圖示＋線型三重編碼），因此照片上色不會讓
+ * pass/warn 變得需要辨色才讀得懂。
+ *
+ * 仍留一點對比與亮度修正：Unsplash 素材曝光不一，不修的話並排的縮圖列會
+ * 忽明忽暗。飽和度略降一點，免得彩度搶過疊加層的白線與量測卡。
+ */
+@utility photo-img {
+  filter: contrast(1.04) brightness(1.02) saturate(0.92);
 }

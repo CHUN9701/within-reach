@@ -108,7 +108,7 @@ export default function FloatingWidget({
                 key={photo.id}
                 src={photo.url}
                 alt={`${hotel.name} ${photo.caption}`}
-                className="mono-img h-full w-full animate-fade-in object-cover"
+                className="photo-img h-full w-full animate-fade-in object-cover"
               />
               <AnnotationLayer
                 photo={photo}
