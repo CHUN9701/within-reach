@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { BadgeCheck, MapPin, RotateCcw, Ruler, Search } from 'lucide-react'
+import { BadgeCheck, MapPin, RotateCcw, Ruler, Search, Sparkles } from 'lucide-react'
 import type { Hotel, SpacePhoto } from '../data/hotels'
 import { MAIN_STAGE, NAV, VIEW_MODES } from '../constants/copy'
 import type { ViewModeId } from '../constants/copy'
@@ -36,6 +36,30 @@ export default function MainStage({
 
   // 切換照片或模式時，收起既有的數據卡
   useEffect(() => setActiveHotspotId(null), [photo.id, mode])
+
+  /**
+   * 一鍵總覽：切到熱點檢視並回報這張照片各筆資料的來源分佈。
+   *
+   * ⚠️ 這個按鈕**不執行任何 AI 分析**。企劃書 5.1 節明訂 Phase 1 不做 AI
+   * 偵測——先讓飯店手動填值，把資料庫結構、確認流程、顧客端呈現跑順，
+   * 等有真實資料量再導入（那時才有訓練/驗證資料可用）。
+   *
+   * 所以這裡做的是「把已有的資訊一次攤開」：切換到熱點檢視，並統計
+   * 已確認／初步偵測／尚無資訊各幾筆。這是誠實可交付的行為，不會讓使用者
+   * 誤以為系統剛剛做了什麼量測。
+   */
+  function handleQuickScan() {
+    setMode('hotspots')
+    setActiveHotspotId(null)
+
+    const metrics = photo.hotspots.flatMap((h) => h.metrics)
+    const count = (s: string) => metrics.filter((m) => m.source === s).length
+
+    onNotify(
+      `${photo.hotspots.length} 個標註點／已確認 ${count('hotel_confirmed')} 項、` +
+        `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`,
+    )
+  }
 
   const turningPass = (photo.turningRadiusCm ?? 0) >= 150
   const thresholdPass = (photo.thresholdCm ?? 0) <= 2
@@ -166,9 +190,9 @@ export default function MainStage({
             ))}
           </div>
 
-          {/* 模式切換 */}
-          <div className="flex shrink-0 justify-center">
-            <div className="inline-flex gap-1 rounded-full bg-white/50 p-1.5 ring-1 ring-white/70">
+          {/* 模式切換 + 一鍵總覽 */}
+          <div className="flex shrink-0 flex-wrap items-center justify-center gap-2">
+            <div className="glass-inset inline-flex gap-1 p-1.5">
               {VIEW_MODES.map((item) => (
                 <button
                   key={item.id}
@@ -176,7 +200,7 @@ export default function MainStage({
                   onClick={() => setMode(item.id)}
                   className={`rounded-full px-5 py-2 text-[12px] transition ${
                     mode === item.id
-                      ? 'bg-brand-600 font-medium text-white shadow-md shadow-black/20'
+                      ? 'glass-button glass-button-active font-medium'
                       : 'font-light text-ink-700 hover:bg-white/70'
                   }`}
                 >
@@ -184,6 +208,20 @@ export default function MainStage({
                 </button>
               ))}
             </div>
+
+            {/*
+              一鍵總覽。互動效果與 Liquid Glass demo 的 Generate 一致：
+              hover 上移 2px、按下縮到 0.99。實作在 glass-button utility 裡，
+              所以全站的玻璃按鈕行為一致。
+            */}
+            <button
+              type="button"
+              onClick={handleQuickScan}
+              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900"
+            >
+              <Sparkles className="h-4 w-4 text-brand-700" strokeWidth={2} />
+              {MAIN_STAGE.quickScanLabel}
+            </button>
           </div>
         </div>
 

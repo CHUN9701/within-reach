@@ -82,6 +82,15 @@ export const MAIN_STAGE = {
   thresholdCardTitle: '高低差檢測',
   thresholdCardHint: '門檻高度低於 2cm 判定為安全',
   thresholdUnit: 'cm',
+  /**
+   * 照片下方「一鍵檢測」按鈕。
+   *
+   * ⚠️ 措辭有風險，先照要求使用但記錄在此。Phase 1 沒有 AI（企劃書 5.1 節），
+   * 這個按鈕實際做的是把已有資訊一次攤開並統計來源分佈，不執行任何量測。
+   * 「檢測」會讓使用者以為系統剛做了分析。若要換成如實的措辭，建議
+   * 「一鍵總覽」或「查看全部標註」。
+   */
+  quickScanLabel: '一鍵檢測',
   spaceTypeLabel: '空間類型',
   hotspotHint: '點擊編號查看空間資訊',
   closeLabel: '關閉',

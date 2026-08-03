@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { withRole } from '../db.ts'
-import { ApiError } from '../lib/tiers.ts'
+import { assertUuid } from '../lib/tiers.ts'
 
 export const hotelsRouter = Router()
 
@@ -19,15 +19,6 @@ export const hotelsRouter = Router()
  * 3. **source 必須回傳。** 企劃書 3.2.1 節：前端要依此決定視覺樣式，
  *    不可省略。少了它，顧客會看到沒有信任標示的數值。
  */
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function assertUuid(value: string, field: string): void {
-  if (!UUID_RE.test(value)) {
-    throw new ApiError(400, `${field} 必須是 UUID 格式`)
-  }
-}
 
 /** GET /api/hotels — 顧客端列表 */
 hotelsRouter.get('/', async (_req, res, next) => {

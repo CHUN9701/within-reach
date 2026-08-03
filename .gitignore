@@ -34,3 +34,6 @@ f1ca4208f8c338038af4f36da390388f.jpg
 
 # API 環境變數（含資料庫密碼）
 api/.env
+
+# 本機環境變數
+.env.local

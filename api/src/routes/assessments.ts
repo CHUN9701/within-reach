@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { withRole } from '../db.ts'
-import { ApiError, findTierForScore } from '../lib/tiers.ts'
+import { ApiError, assertUuid, findTierForScore } from '../lib/tiers.ts'
 
 export const assessmentsRouter = Router()
 
@@ -44,6 +44,8 @@ assessmentsRouter.get(
  */
 assessmentsRouter.get('/assessments/:id', async (req, res, next) => {
   try {
+    assertUuid(req.params.id, 'id')
+
     const row = await withRole('anon', async (query) => {
       const { rows } = await query(
         `SELECT a.*,
@@ -89,6 +91,7 @@ assessmentsRouter.get('/assessments/:id', async (req, res, next) => {
  */
 assessmentsRouter.post('/assessments/:id/score', async (req, res, next) => {
   try {
+    assertUuid(req.params.id, 'id')
     const { score_percent, user_id } = req.body ?? {}
 
     if (typeof score_percent !== 'number') {

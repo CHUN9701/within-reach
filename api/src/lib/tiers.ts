@@ -17,6 +17,23 @@ export class ApiError extends Error {
   }
 }
 
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/**
+ * 驗證 UUID 格式。
+ *
+ * 不驗證的話，非 UUID 的 id 會讓 Postgres 拋
+ * `invalid input syntax for type uuid`，經錯誤處理層變成 500。
+ * 那不只是狀態碼難看——500 會讓監控誤判為系統故障，而這其實是客戶端的
+ * 輸入錯誤，應該是 400。
+ */
+export function assertUuid(value: string, field: string): void {
+  if (!UUID_RE.test(value)) {
+    throw new ApiError(400, `${field} 必須是 UUID 格式`)
+  }
+}
+
 export interface Tier {
   id: number
   tier_order: number

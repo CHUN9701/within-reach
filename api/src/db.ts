@@ -27,7 +27,21 @@ export const pool = new pg.Pool({
  * Supabase 的三個內建角色。
  * 本機由 db/local/auth_stub.sql 建立同名角色，行為對齊。
  */
+/**
+ * 連線池的 error 事件必須處理。
+ *
+ * 閒置連線被資料庫端切斷時（Supabase 的連線池、網路中斷、資料庫重啟）
+ * pg 會在 pool 上發出 error。Node 對未處理的 'error' 事件的預設行為是
+ * 直接讓行程崩潰——線上就是無預警重啟。
+ */
+pool.on('error', (err) => {
+  console.error('[api] 連線池錯誤（閒置連線可能被切斷）:', err.message)
+})
+
 export type DbRole = 'anon' | 'authenticated' | 'service_role'
+
+/** 允許的角色白名單。withRole 會把角色名組進 SQL，必須在執行期也擋一次 */
+const ALLOWED_ROLES: readonly DbRole[] = ['anon', 'authenticated', 'service_role']
 
 /**
  * 以指定角色執行查詢。
@@ -49,6 +63,15 @@ export async function withRole<T>(
   /** authenticated 時要模擬的使用者 id，供 auth.uid() 取用 */
   userId?: string,
 ): Promise<T> {
+  /*
+   * 角色名會被組進 SQL 字串（SET LOCAL ROLE 不接受參數化），所以必須在
+   * 執行期也驗證一次。只靠 TypeScript 的 union type 不夠——那只在編譯期
+   * 生效，若日後有 JS 呼叫端或型別被放寬，就成了注入點。
+   */
+  if (!ALLOWED_ROLES.includes(role)) {
+    throw new Error(`不允許的資料庫角色: ${role}`)
+  }
+
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
