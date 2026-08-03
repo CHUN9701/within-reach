@@ -2,10 +2,36 @@
 
 對應開發企劃書第 3 節（資料庫設計）。目標平台為 Supabase PostgreSQL。
 
-## ⚠️ 現況：這些 migration 都還沒有被執行過
+## 執行狀態
 
-尚未建立 Supabase 專案，以下所有檔案都只經過「靜態對照 schema」檢查，
-**沒有在真實 Postgres 上跑過**。第一次套用時請在開發環境進行。
+四份檔案已在 **PostgreSQL 17.10** 上依序完整跑過，全部零錯誤
+（`psql -v ON_ERROR_STOP=1`）。驗證結果：
+
+| 檢查項目 | 結果 |
+| --- | --- |
+| 六張基礎表 + 6 個索引 | 建立成功 |
+| `regulation_standards` seed | 42 筆，加後續補的 3 筆與評分項目 1 筆，共 46 筆 |
+| `feature_catalog` | 38 筆（37 + 整體評分項目 1 筆） |
+| `measurement_type` CHECK 擴充後既有資料 | 完好（`min` 12 筆、`compound` 7 筆都保住） |
+| `hotspots.feature_type` | CHECK 已移除，`hotspots_feature_type_fkey` 外鍵已建立 |
+| `assessments` 新欄位 | `score_percent` / `regulation_tier_id` 已加入 |
+| `assessment_results_with_tier` view | 建立成功，17 個欄位 |
+
+級距交界值行為也以示範級距（0-30 / 30-60 / 60-100）實測確認：
+
+| 分數 | 現行查詢（`min_percent <= score`，取最高組） | 原本的 `BETWEEN` 寫法 |
+| --- | --- | --- |
+| 30 | 部分符合 | 不符合 ❌ |
+| 60 | 符合 | 部分符合 ❌ |
+
+原本的寫法在分數 30 與 60 各會命中 2 組級距，`ORDER BY tier_order` 遞增
+就取到較低那組。
+
+**⚠️ 尚未在 Supabase 上跑過。** 本機驗證用的是純 PostgreSQL，沒有
+`auth` schema，所以下列項目仍未驗證：
+- `users` 表與 `auth.users` 的關聯（見待決事項 5）
+- 任何 RLS policy 與 `auth.uid()` 的行為
+- Supabase Storage 相關設定
 
 ## 執行順序
 
