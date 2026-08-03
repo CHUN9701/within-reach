@@ -41,38 +41,33 @@ COMMENT ON COLUMN hotels.pdpa_consent IS '企劃書 7 節：需在飯店註冊�
 -- 2. users：使用者（飯店管理員 / 內部營運人員 / 顧客）
 -- ============================================================
 --
--- ⚠️⚠️ 這張表的設計需要成員 A 確認，可能與 Supabase Auth 衝突 ⚠️⚠️
+-- id 以 auth.users(id) 為來源，**不是**企劃書 3.1 節原本的
+-- DEFAULT gen_random_uuid()。這是本檔唯一偏離企劃書的欄位定義，理由如下。
 --
--- 企劃書 2.1 節決定使用 Supabase 內建 Auth，而 Supabase Auth 自己管
--- 一張 auth.users 表。本表若如下方用 DEFAULT gen_random_uuid() 自行
--- 產生 id，那麼 public.users.id 與 auth.users.id 是兩組不相干的 UUID。
+-- 企劃書 2.1 節決定使用 Supabase 內建 Auth，而 Supabase Auth 自己管一張
+-- auth.users 表。若本表自行產生 id，public.users.id 與 auth.users.id 就是
+-- 兩組不相干的 UUID。
 --
--- 後果：RLS policy 裡的 auth.uid() 回傳的是 auth.users.id，永遠不會
--- 等於 public.users.id，**所有依使用者身分做的 RLS policy 都會失效**
--- （條件永遠不成立，查詢一律回傳 0 筆）。同理，JWT 的 sub 也對不上。
+-- 後果：RLS policy 裡的 auth.uid() 回傳的是 auth.users.id，永遠不會等於
+-- public.users.id，**所有依使用者身分做的 RLS policy 都會失效**——條件永遠
+-- 不成立，查詢一律回傳 0 筆。同理，JWT 的 sub 也對不上。
 --
--- Supabase 的標準做法是讓自家的使用者表以 auth.users 為主鍵來源：
+-- ON DELETE CASCADE：Auth 端刪除帳號時，本表對應列一併移除，避免留下
+-- 指向不存在帳號的孤兒列。
 --
---   CREATE TABLE users (
---     id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
---     hotel_id UUID REFERENCES hotels(id),
---     role TEXT CHECK (role IN ('hotel_admin','internal_ops','viewer')) NOT NULL,
---     email TEXT UNIQUE NOT NULL,
---     created_at TIMESTAMPTZ DEFAULT now()
---   );
---
--- （email 也可以不存，直接讀 auth.users.email，避免兩邊不同步。）
---
--- 這裡先照企劃書 3.1 節原樣建表，不擅自改動架構決策。等成員 A 確認
--- 走哪一種後再補 migration。詳見 README「已知待決事項」。
+-- email 仍然保留一份。可以改成不存、直接讀 auth.users.email 以避免兩邊
+-- 不同步，但那會讓每個需要 email 的查詢都得跨 schema join，且顧客端無權
+-- 讀取 auth schema。折衷是保留欄位，並在應用層以 Auth 的值為準。
 
 CREATE TABLE users (
-  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
   hotel_id UUID REFERENCES hotels(id),
   role TEXT CHECK (role IN ('hotel_admin','internal_ops','viewer')) NOT NULL,
   email TEXT UNIQUE NOT NULL,
   created_at TIMESTAMPTZ DEFAULT now()
 );
+
+COMMENT ON COLUMN users.id IS '與 auth.users.id 同一個 UUID，RLS policy 得以用 auth.uid() 比對';
 
 
 -- ============================================================
