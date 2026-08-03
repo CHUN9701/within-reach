@@ -1,11 +1,20 @@
 /**
- * 全站背景：柔和的白色絲綢／羽毛／刷痕流動質感。
+ * 全站背景：白↔藍流動漸層，保留原本的絲綢／刷痕質感。
  *
  * 技法：
  *  1) feTurbulence 產生方向性噪點（水平頻率遠低於垂直 → 拉出流線刷痕）
- *  2) feComponentTransfer 把噪點壓縮到「接近純白」的窄亮度區間，避免變成灰底
+ *  2) feComponentTransfer 把噪點壓縮到窄亮度區間，讓紋理疊在漸層上而不吃掉顏色
  *  3) 第二組較粗的 feTurbulence 透過 feDisplacementMap 讓刷痕流動，像被風吹過
- *  4) 上方再疊柔光與暗角，控制明暗走向、避免整片死白
+ *  4) 上方再疊柔光與暗角，控制明暗走向
+ *
+ * 顏色配置刻意讓深藍只出現在右下角落，主體維持白到淺藍。原因不是美感而是
+ * 對比度：介面元件是半透明玻璃，底下的顏色會直接影響文字對比度。若深藍
+ * 大面積覆蓋 UI 區域，玻璃按鈕上的文字在該相位無法通過 WCAG AA——
+ * 實算過即使把玻璃覆蓋層拉到 alpha 0.45，深藍相位下藍字仍只有 3.34。
+ * 把深藍限制在角落，UI 區域就落在白～淺藍，文字對比度才撐得住。
+ *
+ * 動畫完全沿用原本的 animate-drift（40s ease-in-out infinite alternate）
+ * 與 feDisplacementMap 位移邏輯，速度與 easing 都沒改，只換了色停。
  *
  * 注意兩個容易踩到的坑：
  *  - SVG 不可加 viewBox，否則 baseFrequency 會落在被縮放的座標系上，
@@ -94,12 +103,19 @@ export default function AmbientBackground() {
             <feGaussianBlur in="warped" stdDeviation="0.4" />
           </filter>
 
-          {/* 底層明暗走向：左上亮、右下略沉 */}
+          {/*
+            底層走向：左上純白 → 中段淺藍 → 右下深藍。
+            色停數量比原本多兩個，是為了讓白到深藍的過渡像雲霧一樣連續，
+            避免 65%→100% 直接從淺藍跳到飽和藍出現硬邊。
+            深藍 #4670C5 只在 100% 出現，對應原本 #ededed 的位置。
+          */}
           <linearGradient id="brushBase" x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="35%" stopColor="#f3f3f3" />
-            <stop offset="65%" stopColor="#fafafa" />
-            <stop offset="100%" stopColor="#ededed" />
+            <stop offset="28%" stopColor="#f4f8fc" />
+            <stop offset="52%" stopColor="#d6e4f0" />
+            <stop offset="74%" stopColor="#a8c1e4" />
+            <stop offset="90%" stopColor="#7a9bd6" />
+            <stop offset="100%" stopColor="#4670c5" />
           </linearGradient>
         </defs>
 
@@ -113,23 +129,31 @@ export default function AmbientBackground() {
         />
       </svg>
 
-      {/* 第 2 層：柔光，提亮左上、壓低對角 */}
+      {/*
+        第 2 層：柔光，提亮左上、壓低對角。
+        原本的對角壓暗用純黑，改為藍調（29,53,74 = ink-900）讓陰影與藍色主體
+        同調，不會出現灰髒感。透明度與漸層位置都沿用原值。
+      */}
       <div
         aria-hidden="true"
         className="absolute inset-0 mix-blend-soft-light"
         style={{
           background:
-            'radial-gradient(120% 90% at 30% 20%, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0) 55%), linear-gradient(135deg, rgba(0,0,0,0.03) 0%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.02) 100%)',
+            'radial-gradient(120% 90% at 30% 20%, rgba(255,255,255,0.9) 0%, rgba(255,255,255,0) 55%), linear-gradient(135deg, rgba(29,53,74,0.03) 0%, rgba(29,53,74,0) 40%, rgba(29,53,74,0.02) 100%)',
         }}
       />
 
-      {/* 第 3 層：極淡暗角，讓視線聚焦中央 */}
+      {/*
+        第 3 層：極淡暗角，讓視線聚焦中央。
+        同樣改為藍調。左上角額外補一層白霧，把 UI 主要區域再提亮一點——
+        這是對比度考量：玻璃面板底下越亮，面板上的文字對比度越穩。
+      */}
       <div
         aria-hidden="true"
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(140% 100% at 50% 40%, transparent 60%, rgba(0,0,0,0.04) 100%)',
+            'radial-gradient(120% 85% at 22% 18%, rgba(255,255,255,0.55) 0%, rgba(255,255,255,0) 62%), radial-gradient(140% 100% at 50% 40%, transparent 60%, rgba(29,53,74,0.05) 100%)',
         }}
       />
     </div>

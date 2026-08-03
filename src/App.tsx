@@ -3,6 +3,7 @@ import { STAY_OFFSET_DAYS } from './constants/copy'
 import { useCurrentHotel } from './hooks/useCurrentHotel'
 import { usePriceReady } from './hooks/usePriceReady'
 import AmbientBackground from './components/AmbientBackground'
+import AppHeader from './components/AppHeader'
 import IconRail from './components/IconRail'
 import PhotoFilmstrip from './components/PhotoFilmstrip'
 import MainStage from './components/MainStage'
@@ -35,6 +36,8 @@ export default function App() {
       <AmbientBackground />
 
       <div className="relative z-10 mx-auto flex min-h-screen max-w-[1600px] flex-col gap-4 p-4 xl:h-screen">
+        <AppHeader />
+
         <div className="flex min-h-0 flex-1 gap-4">
           <IconRail />
 

@@ -2,34 +2,84 @@
 
 @theme {
   /*
-   * 全站嚴格單色：僅中性灰／銀／白／深黑，不使用任何彩度。
-   * 語意名稱（brand / signal / caution）保留，方便日後換回品牌色，
-   * 目前一律映射到中性灰階。
+   * 色彩系統分兩組，用途嚴格區隔：
+   *
+   *   brand / ink       →  品牌與介面（背景、按鈕、圖示、文字）。藍色系。
+   *   signal / caution  →  判定狀態。**維持無彩度**，理由見該區塊。
+   *
+   * 所有數值都經 WCAG 對比度實算，註解裡的比值是計算結果不是估計。
+   * 背景是流動的白↔藍漸層，文字底下的實際顏色會隨動畫變化，因此文字用色
+   * 一律以「最差相位」為準，不能只看純白底。
    */
 
-  /* 權威認證：炭黑 */
-  --color-brand-50: #f6f6f6;
-  --color-brand-100: #ebebeb;
-  --color-brand-200: #d6d6d6;
-  --color-brand-300: #b0b0b0;
-  --color-brand-400: #6e6e6e;
-  --color-brand-500: #3a3a3c;
-  --color-brand-600: #1c1c1e;
-  --color-brand-700: #141416;
-  --color-brand-800: #0e0e10;
-  --color-brand-900: #08080a;
+  /* ----------------------------------------------------------------
+   * 品牌藍
+   * ----------------------------------------------------------------
+   * brand-600 是主色，用於圖示、選中狀態、徽章底色。
+   * brand-700 是文字安全藍——主色當小字用時對比不足：
+   *   #4670C5  白底 4.79（AA 邊緣）／淺藍底 #D6E4F0 僅 3.70（不通過）
+   *   #35549A  白底 7.28／淺藍底 5.62（都通過）
+   */
+  --color-brand-50: #f2f6fc;
+  --color-brand-100: #e3ecf8;
+  --color-brand-200: #d6e4f0;
+  --color-brand-300: #a8c1e4;
+  --color-brand-400: #7a9bd6;
+  --color-brand-500: #5a80cc;
+  --color-brand-600: #4670c5; /* 主藍。白字於此 4.79 ✓。非文字用途只需 3:1 */
+  --color-brand-700: #35549a; /* 文字安全藍 */
+  --color-brand-800: #2b4480;
+  --color-brand-900: #223766;
 
-  /* 安全通過：深黑（搭配 ✓ 圖示與較重字重） */
+  /* ----------------------------------------------------------------
+   * 深色堆疊（ink）：文字、深色卡片、hover 加深
+   * ----------------------------------------------------------------
+   * ink-900 是唯一連背景深藍相位都通過 AA 的文字色（玻璃合成底下 4.94），
+   * 所以小字一律用它。ink-500 是最淡的可用階。
+   */
+  --color-ink-500: #46647e; /* 白底 6.03。次要文字下限 */
+  --color-ink-600: #35566f;
+  --color-ink-700: #25445b; /* 白底 10.21 */
+  --color-ink-800: #203c50;
+  --color-ink-900: #1d354a; /* 白底 12.65。主要小字 */
+
+  /* ----------------------------------------------------------------
+   * 判定狀態：刻意維持無彩度
+   * ----------------------------------------------------------------
+   * ⚠️ 這一組**不要改成藍色，也不要改成紅黃綠**。
+   *
+   * 判定結果不靠色相區分，改用明度／圖示／線型三重編碼（見 README
+   * 「視覺語言」）。色盲使用者無法依賴色相，在無障礙產品上這是核心要求，
+   * 不是風格偏好。品牌換成藍色不影響——藍色負責介面，這組負責狀態。
+   */
   --color-signal-50: #f2f2f2;
   --color-signal-100: #e3e3e3;
   --color-signal-400: #4a4a4d;
   --color-signal-500: #202023;
   --color-signal-600: #141416;
 
-  /* 注意：中灰（搭配 △ 圖示與虛線外框） */
   --color-caution-100: #ececec;
-  --color-caution-500: #8a8a8f;
-  --color-caution-600: #6b6b70;
+  --color-caution-500: #6b6b70; /* 原 #8a8a8f 白底僅 3.55（AA 不通過）→ 加深至 4.86 */
+  --color-caution-600: #55555a;
+
+  /* ----------------------------------------------------------------
+   * 液態玻璃按鈕參數
+   * ----------------------------------------------------------------
+   * 覆蓋層 alpha 下限刻意高於原始規格的 0.10。原因：背景會流動到 #4670C5，
+   * 0.10 的覆蓋層幾乎透明，該相位下藍字只有 1.83（AA 需 4.5）。實算：
+   *   alpha 0.10 → 深藍相位合成 #597ecb，ink-900 文字 3.14 ✗
+   *   alpha 0.35 → 深藍相位合成 #87a2d9，ink-900 文字 4.94 ✓
+   */
+  --glass-btn-top: rgb(255 255 255 / 0.55);
+  --glass-btn-bottom: rgb(255 255 255 / 0.35);
+
+  /*
+   * 選中狀態漸層。深端用規格指定的 #356581（白字 6.31 ✓）。
+   * 淺端由規格的 #4882A0 改為 #427894——前者白字只有 4.22 未達 AA 的 4.5，
+   * 後者 4.83 通過，色感差異極小。
+   */
+  --glass-btn-active-from: #356581;
+  --glass-btn-active-to: #427894;
 
   --radius-3xl: 24px;
 
@@ -171,6 +221,105 @@
   box-shadow:
     inset 0 1px 3px 0 rgb(0 0 0 / 0.08),
     0 1px 0 0 rgb(255 255 255 / 0.7);
+}
+
+/*
+ * 液態玻璃按鈕（Apple Liquid Glass 風格）。
+ *
+ * 立體感來自 inset box-shadow 的頂部高光 + 底部陰影，模擬玻璃凸起的弧度。
+ * 邊緣的彩虹光折射用一層極細的漸層邊框模擬，不做真實光線運算。
+ *
+ * backdrop-filter 需要按鈕下方有內容才看得出穿透感——正好搭配流動的
+ * 白↔藍背景漸層。
+ */
+@utility glass-button {
+  position: relative;
+  background: linear-gradient(
+    135deg,
+    var(--glass-btn-top),
+    var(--glass-btn-bottom)
+  );
+  backdrop-filter: blur(12px) saturate(180%);
+  -webkit-backdrop-filter: blur(12px) saturate(180%);
+  border-radius: 999px;
+  border: 1px solid rgb(255 255 255 / 0.5);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.6),
+    inset 0 -1px 1px rgb(0 0 0 / 0.05),
+    0 4px 12px rgb(70 112 197 / 0.15),
+    0 1px 3px rgb(0 0 0 / 0.1);
+  transition:
+    box-shadow 0.2s ease,
+    transform 0.2s ease,
+    background 0.2s ease,
+    color 0.2s ease;
+
+  /* 極細漸層邊框，模擬玻璃邊緣的藍紫色光暈折射 */
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(
+      135deg,
+      rgb(255 255 255 / 0.75),
+      rgb(70 112 197 / 0.25) 45%,
+      rgb(150 130 220 / 0.2) 70%,
+      rgb(255 255 255 / 0.5)
+    );
+    /* 只留邊框：用遮罩挖掉內部 */
+    mask:
+      linear-gradient(#000 0 0) content-box exclude,
+      linear-gradient(#000 0 0);
+    pointer-events: none;
+  }
+
+  &:hover {
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255 / 0.8),
+      inset 0 -1px 1px rgb(0 0 0 / 0.05),
+      0 6px 16px rgb(70 112 197 / 0.25),
+      0 2px 4px rgb(0 0 0 / 0.15);
+    transform: translateY(-1px);
+  }
+
+  /* 鍵盤 focus 必須看得見。玻璃質感不能犧牲鍵盤操作的可見性 */
+  &:focus-visible {
+    outline: 2px solid var(--color-brand-700);
+    outline-offset: 2px;
+  }
+
+  /*
+   * 尊重系統的減少動態偏好。前庭功能障礙使用者對 transform 位移敏感，
+   * 這在無障礙產品上不該遺漏。
+   */
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &:hover {
+      transform: none;
+    }
+  }
+}
+
+/* 選中／啟用狀態：藍色漸層 + 玻璃感 */
+@utility glass-button-active {
+  background: linear-gradient(
+    135deg,
+    var(--glass-btn-active-from),
+    var(--glass-btn-active-to)
+  );
+  color: #fff;
+  border-color: rgb(255 255 255 / 0.35);
+  box-shadow:
+    inset 0 1px 1px rgb(255 255 255 / 0.4),
+    0 4px 16px rgb(70 112 197 / 0.4);
+
+  &:hover {
+    box-shadow:
+      inset 0 1px 1px rgb(255 255 255 / 0.55),
+      0 6px 20px rgb(70 112 197 / 0.5);
+  }
 }
 
 @utility glass-dark {
