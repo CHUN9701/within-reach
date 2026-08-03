@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { BadgeCheck, MapPin, RotateCcw, Ruler, Search } from 'lucide-react'
 import type { Hotel, SpacePhoto } from '../data/hotels'
-import { MAIN_STAGE, NAV, VIEW_MODES } from '../constants/copy'
+import { BRAND, MAIN_STAGE, NAV, VIEW_MODES } from '../constants/copy'
 import type { ViewModeId } from '../constants/copy'
 import AnnotationLayer from './AnnotationLayer'
 import ConversionBar from './ConversionBar'
@@ -42,8 +42,23 @@ export default function MainStage({
 
   return (
     <section className="glass flex min-w-0 flex-1 flex-col gap-3 p-4">
-      {/* ---------- 頂列：搜尋 / 頭像 / 位置 ---------- */}
+      {/* ---------- 頂列：字標 / 搜尋 / 頭像 / 位置 ---------- */}
       <header className="flex shrink-0 items-center gap-3">
+        {/* 字標。刻意只有文字，不重複 icon rail 已經有的品牌標記——兩者在
+            ≥768px 會並排出現。rail 在 768px 以下收起，所以這裡從 sm 起就顯示，
+            成為小螢幕上唯一的品牌露出。中文副標留給 lg 以上，窄螢幕下它會
+            擠掉搜尋框的可用寬度。 */}
+        <div className="hidden shrink-0 flex-col justify-center sm:flex">
+          <span className="text-[13px] font-medium leading-tight tracking-tight text-neutral-800">
+            <span className="lg:hidden">{BRAND.shortName}</span>
+            <span className="hidden lg:inline">{BRAND.name}</span>
+          </span>
+          <span className="hidden text-[10.5px] font-light leading-tight tracking-[0.08em] text-neutral-500 lg:block">
+            {BRAND.nameZh}
+          </span>
+        </div>
+        <span className="hidden h-8 w-px shrink-0 bg-neutral-300/70 sm:block" aria-hidden="true" />
+
         <div className="glass-inset flex min-w-0 flex-1 items-center gap-2 px-4 py-2.5">
           <Search className="h-4 w-4 shrink-0 text-neutral-400" strokeWidth={1.5} />
           <input
