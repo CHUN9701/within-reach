@@ -1,7 +1,16 @@
 import { useEffect, useRef } from 'react'
-import { CheckCircle2, TriangleAlert, X } from 'lucide-react'
+import { CheckCircle2, CircleDashed, TriangleAlert, X } from 'lucide-react'
 import type { Hotspot } from '../data/hotels'
 import { MAIN_STAGE } from '../constants/copy'
+import type { AssessmentStatus } from '../constants/assessment'
+import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
+
+/** 判定狀態的圖示編碼（三重編碼之一，不依賴色相） */
+const STATUS_ICON: Record<AssessmentStatus, typeof CheckCircle2> = {
+  pass: CheckCircle2,
+  attention: TriangleAlert,
+  pending_review: CircleDashed,
+}
 
 interface Props {
   hotspot: Hotspot
@@ -66,32 +75,51 @@ export default function HotspotPopover({ hotspot, index, onClose }: Props) {
         </div>
 
         <dl className="space-y-2">
-          {hotspot.metrics.map((metric) => (
-            <div
-              key={metric.name}
-              className={`flex items-baseline justify-between gap-3 rounded-2xl px-3 py-2 ${
-                metric.status === 'pass'
-                  ? 'bg-white/65'
-                  : 'border border-dashed border-neutral-900/25 bg-white/40'
-              }`}
-            >
-              <dt className="text-[11px] font-light text-neutral-500">
-                {metric.name}
-              </dt>
-              <dd
-                className={`flex items-center gap-1.5 text-[15px] font-medium tabular-nums ${
-                  metric.status === 'pass' ? 'text-signal-600' : 'text-caution-600'
-                }`}
+          {hotspot.metrics.map((metric) => {
+            // 視覺樣式一律取自 SOURCE_DISPLAY_STYLE，元件內不寫死 source 判斷
+            // （企劃書 4.2 節）
+            const sourceStyle = SOURCE_DISPLAY_STYLE[metric.source]
+            const statusInfo = STATUS_DISPLAY[metric.status]
+            const StatusIcon = STATUS_ICON[metric.status]
+
+            return (
+              <div
+                key={metric.name}
+                className={`rounded-2xl px-3 py-2 ${sourceStyle.container}`}
               >
-                {metric.value}
-                {metric.status === 'pass' ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={2.25} />
-                ) : (
-                  <TriangleAlert className="h-3.5 w-3.5" strokeWidth={2.25} />
-                )}
-              </dd>
-            </div>
-          ))}
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-[11px] font-light text-neutral-500">
+                    {metric.name}
+                  </dt>
+                  <dd
+                    className={`flex items-center gap-1.5 text-[15px] font-medium tabular-nums ${sourceStyle.value}`}
+                  >
+                    {/* 沒有可信來源就沒有數值可顯示，不以推測值填充 */}
+                    {metric.value ?? MAIN_STAGE.noDataValue}
+                    <StatusIcon
+                      className="h-3.5 w-3.5"
+                      strokeWidth={2.25}
+                      aria-hidden="true"
+                    />
+                  </dd>
+                </div>
+
+                {/*
+                  資料來源標示。企劃書 3.2.1 節要求顯示給顧客的數值必須標明
+                  來源，不可省略 —— 所以這一行是無條件渲染的。
+                */}
+                <p
+                  className={`mt-1.5 inline-flex rounded-full px-2 py-0.5 text-[10px] font-light leading-4 ${sourceStyle.badge}`}
+                  title={`${sourceStyle.hint}（${statusInfo.hint}）`}
+                >
+                  {sourceStyle.label}
+                </p>
+                <span className="sr-only">
+                  {statusInfo.label}。{sourceStyle.hint}
+                </span>
+              </div>
+            )
+          })}
         </dl>
       </div>
     </div>
