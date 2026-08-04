@@ -4,6 +4,7 @@ import type { Hotel, SpacePhoto } from '../data/hotels'
 import { MAIN_STAGE, WIDGET } from '../constants/copy'
 import AnnotationLayer from './AnnotationLayer'
 import ConversionBar from './ConversionBar'
+import Disclaimer from './Disclaimer'
 
 interface Props {
   hotel: Hotel
@@ -129,6 +130,12 @@ export default function FloatingWidget({
               offsetDays={offsetDays}
               compact
             />
+
+            {/*
+             * 這個元件會嵌在飯店自己的官網上，宣稱責任比站內更重 ——
+             * 訪客在飯店官網看到的資訊，更容易被理解成飯店的官方保證。
+             */}
+            <Disclaimer compact />
 
             <p className="text-center text-[10px] font-light text-ink-500">
               {WIDGET.embedNote}
