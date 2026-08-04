@@ -79,18 +79,26 @@ export const MAIN_STAGE = {
   crosshairCaption: '主動線淨寬',
   turningCardTitle: '迴轉半徑',
   turningCardHint: '輪椅 360° 迴轉最小需求 150cm',
-  thresholdCardTitle: '高低差檢測',
-  thresholdCardHint: '門檻高度低於 2cm 判定為安全',
+  /** 與 VIEW_MODES 的 threshold 標籤一致，不用「檢測」（見 BRAND.nameZh 註解） */
+  thresholdCardTitle: '高低差',
+  /**
+   * ⚠️ 只陳述參考門檻，不做「安全」判定。
+   *
+   * 原文為「門檻高度低於 2cm 判定為安全」，同時違反兩件事：系統不對外宣稱
+   * 合格與否（企劃書 1.3 節），且「安全」是比「合格」更強的宣稱——真實的
+   * 通行安全取決於使用者的輔具、體況與現場狀況，不是單一數值能斷定的。
+   * 句式對齊 turningCardHint，一律只給參考值。
+   */
+  thresholdCardHint: '無障礙通行參考門檻 2cm 以下',
   thresholdUnit: 'cm',
   /**
-   * 照片下方「一鍵檢測」按鈕。
+   * 照片下方的總覽按鈕。
    *
-   * ⚠️ 措辭有風險，先照要求使用但記錄在此。Phase 1 沒有 AI（企劃書 5.1 節），
-   * 這個按鈕實際做的是把已有資訊一次攤開並統計來源分佈，不執行任何量測。
-   * 「檢測」會讓使用者以為系統剛做了分析。若要換成如實的措辭，建議
-   * 「一鍵總覽」或「查看全部標註」。
+   * 原為「一鍵檢測」。Phase 1 沒有 AI（企劃書 5.1 節），這個按鈕實際做的是把
+   * 已有資訊一次攤開並統計來源分佈，不執行任何量測，「檢測」會讓使用者以為
+   * 系統剛做了分析。已依本檔案先前記錄的建議改為「一鍵總覽」。
    */
-  quickScanLabel: '一鍵檢測',
+  quickScanLabel: '一鍵總覽',
   spaceTypeLabel: '空間類型',
   hotspotHint: '點擊編號查看空間資訊',
   closeLabel: '關閉',
@@ -179,10 +187,21 @@ export const FILMSTRIP = {
   certifiedTip: '飯店已確認',
 } as const
 
+/**
+ * 可嵌入飯店官網的浮動入口。
+ *
+ * ⚠️ 這裡的三處措辭原本是全站宣稱最過度的地方，已一併修正：
+ * - 「AI 空間安全實測」是舊產品名，且「實測」宣稱系統具備量測權威
+ *   （企劃書 1.2 節：AI 不產生精確數值判定）。
+ * - 「最安全」是最高級宣稱，比「認證」更難成立——系統連合格與否都不判定，
+ *   更不可能排序出「最」安全的房型。
+ * 這個元件會出現在飯店自己的官網上，措辭的宣稱責任比站內更重。
+ */
 export const WIDGET = {
-  triggerLabel: 'AI 空間安全實測',
-  hoverTip: '為長輩與寶貝尋找最安全的房型',
-  panelTitle: 'AI 空間安全實測',
+  /** 浮動按鈕只有圖示，這串是 aria-label，因此用動作描述而非品牌名 */
+  triggerLabel: '查看本房型可及性空間資訊',
+  hoverTip: '為長輩與孩子查看房型可及性資訊',
+  panelTitle: 'WITHIN REACH 可及性資訊',
   panelSubtitle: '本房型無障礙資訊摘要',
   closeLabel: '關閉',
   embedNote: '此元件可嵌入飯店官網',
