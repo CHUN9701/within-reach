@@ -31,12 +31,20 @@ export default function HotelSidebar({
     <aside className="glass relative hidden w-[352px] shrink-0 flex-col overflow-hidden xl:flex">
       {/* 底圖：城市道路網 */}
       <CityMap
-        points={hotels.map((h) => ({
-          id: h.id,
-          x: h.mapPoint.x,
-          y: h.mapPoint.y,
-          active: h.id === activeHotelId,
-        }))}
+        /* 沒有座標就不畫點。退回畫面中心會讓所有飯店疊成一個點，
+           看起來像地圖壞了而不是資料缺席 */
+        points={hotels.flatMap((h) =>
+          h.mapPoint
+            ? [
+                {
+                  id: h.id,
+                  x: h.mapPoint.x,
+                  y: h.mapPoint.y,
+                  active: h.id === activeHotelId,
+                },
+              ]
+            : [],
+        )}
       />
 
       <div className="relative flex min-h-0 flex-1 flex-col">
