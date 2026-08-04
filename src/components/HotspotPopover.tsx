@@ -4,6 +4,7 @@ import type { Hotspot } from '../data/hotels'
 import { MAIN_STAGE } from '../constants/copy'
 import type { AssessmentStatus } from '../constants/assessment'
 import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
+import Disclaimer from './Disclaimer'
 
 /** 判定狀態的圖示編碼（三重編碼之一，不依賴色相） */
 const STATUS_ICON: Record<AssessmentStatus, typeof CheckCircle2> = {
@@ -212,6 +213,17 @@ export default function HotspotPopover({ hotspot, index, onClose }: Props) {
             )
           })}
         </dl>
+
+        {/*
+         * 免責聲明放在數值下方，而不是頁尾。
+         *
+         * 頁尾在桌機版看不到（App.tsx 是 xl:h-screen，沒有捲動），而且揭露
+         * 應該出現在**做出宣稱的地方** —— 這張卡就是顯示具體數值的地方，
+         * 也是四個疊加風險裡最需要它的一處。
+         */}
+        <div className="mt-3">
+          <Disclaimer compact />
+        </div>
       </div>
     </div>
   )
