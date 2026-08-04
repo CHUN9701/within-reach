@@ -96,7 +96,7 @@ Supabase                        →  正式環境（DB + Auth + Storage）
 
 1. 建立 Supabase 專案
 2. 依 Stage 0 決策修改 `base_schema.sql` 的 `users` 表
-3. 依序執行四份 migration（順序見 `db/migrations/README.md`）
+3. 依序執行五份 migration（順序見 `db/migrations/README.md`）
 4. 填入 `regulation_standard_tiers` 級距數值
    - 硬條件：最低組 `min_percent` 必須是 0、各組必須連續
 5. 建立顧客端用的 column 受限 view + `REVOKE`

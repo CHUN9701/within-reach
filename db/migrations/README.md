@@ -4,7 +4,7 @@
 
 ## 執行狀態
 
-四份檔案已在 **PostgreSQL 17.10** 上依序完整跑過，全部零錯誤
+五份檔案已在 **PostgreSQL 17.10** 上依序完整跑過，全部零錯誤
 （`psql -v ON_ERROR_STOP=1`）。驗證結果：
 
 | 檢查項目 | 結果 |
@@ -27,11 +27,29 @@
 原本的寫法在分數 30 與 60 各會命中 2 組級距，`ORDER BY tier_order` 遞增
 就取到較低那組。
 
-**⚠️ 尚未在 Supabase 上跑過。** 本機驗證用的是純 PostgreSQL，沒有
-`auth` schema，所以下列項目仍未驗證：
-- `users` 表與 `auth.users` 的關聯（見待決事項 5）
-- 任何 RLS policy 與 `auth.uid()` 的行為
-- Supabase Storage 相關設定
+## Supabase 上的執行狀態
+
+五份已在 Supabase 專案上實際執行，`db/local/rls_test.sql` 跑過並全數通過。
+所以下列原本「從未驗證」的項目，現在都已在真實的 `auth` schema 下跑過：
+
+- `users` 表與 `auth.users` 的關聯
+- RLS policy 與 `auth.uid()` 的行為
+
+**⚠️ 但「通過」的強度有限，別把它當成已充分驗證。** 當時那份
+`rls_test.sql` 的預期寫在 `\echo` 註解裡由人眼比對，且失敗分支只
+`RAISE NOTICE`——**它在多數失敗情況下不會讓腳本失敗**。事後確實在裡面找到
+一個寫錯三個月沒被發現的預期（測試 4：以為飯店 B 的管理員只看得到自己的
+照片，實際是兩張，因為 permissive policy 之間是 OR 而 `select_public`
+沒有 `TO` 子句）。
+
+腳本已改為 `expect_count()` 斷言、失敗即中止。**要宣告 RLS 真正通過驗證，
+必須用新版腳本重跑一次：**
+
+```bash
+psql -v ON_ERROR_STOP=1 -f db/local/rls_test.sql
+```
+
+仍未驗證：**Supabase Storage 相關設定**（`storage_path` 尚未接上簽章網址）。
 
 ## 執行順序
 
@@ -44,10 +62,22 @@
 | 1 | `regulation_standards_schema_and_seed.sql` | 建 `regulation_standards` 法規門檻主表 + 42 筆 seed data。自我完備，不依賴基礎表 |
 | 2 | `migration_feature_type_to_fk.sql` | 建 `feature_catalog`，補 3 筆規範列，`hotspots.feature_type` 由 CHECK 改為外鍵 |
 | 3 | `migration_add_accessibility_friendliness_score.sql` | 建 `regulation_standard_tiers` 級距表，新增整體評分項目，`assessments` 加 `score_percent` / `regulation_tier_id`，建 `assessment_results_with_tier` view |
+| 4 | `rls_and_public_views.sql` | 六張表啟用 RLS、`REVOKE` anon/authenticated 對底層表的權限、建立 `public_hotels` / `public_space_photos` / `public_hotspots` / `public_assessments` 四個欄位受限 view |
+
+本機開發另需依序執行 `db/local/` 的兩份（不屬於正式環境）：
+
+| # | 檔案 | 內容 |
+| --- | --- | --- |
+| — | `local/auth_stub.sql` | `auth.users` 與 `auth.uid()` 的替代實作（約 20 行）。純 PostgreSQL 沒有 Supabase 的 `auth` schema，少了這份第 4 份會失敗 |
+| — | `local/seed_dev.sql` | 開發用資料 |
 
 第 0 份必須最先跑：第 2 份要 `ALTER TABLE hotspots`、第 3 份要
 `ALTER TABLE assessments`，兩張表都由第 0 份建立。第 1 份自我完備，
 順序上放第 0 份之後只是為了讓第 2 份能接著跑。
+
+第 4 份必須**最後**跑：它 `REVOKE` 掉底層表的權限並建立 view，而 view 的
+欄位清單依賴前面三份把欄位都加齊。先跑會少掉 `score_percent` 等欄位，
+而且 Postgres 建立 view 時就把欄位清單凍結，之後不會自動補上。
 
 `base_schema.sql` 的建表順序與企劃書 3.1 節不同：企劃書是照概念重要性
 排的，`space_photos.uploaded_by` 參照 `users(id)` 但 `users` 寫在後面，
