@@ -88,6 +88,37 @@ SELECT
   bool_or(column_name = 'pdpa_consent')  AS 有pdpa狀態
 FROM information_schema.columns WHERE table_name = 'public_hotels';
 
+-- 欄位隔離是企劃書 7 節的硬要求，且 RLS 無法達成（RLS 是 row-level，不能隱藏
+-- 欄位），完全靠 view 的欄位清單。而 Postgres 建立 view 時就把欄位清單凍結，
+-- 日後底層表加欄位 view 不會自動帶出——反過來說，若有人重建 view 時不慎用了
+-- SELECT *，內部欄位會在無聲無息中外洩。所以這一節必須是斷言不是目視。
+DO $$
+DECLARE leaked text;
+BEGIN
+  SELECT string_agg(format('%s.%s', table_name, column_name), '、')
+    INTO leaked
+    FROM information_schema.columns
+   WHERE (table_name = 'public_hotspots'
+          AND column_name IN ('ai_estimated_value', 'ai_confidence'))
+      OR (table_name = 'public_assessments' AND column_name = 'confirmed_by')
+      OR (table_name = 'public_hotels'
+          AND column_name IN ('contact_email', 'pdpa_consent'));
+
+  IF leaked IS NOT NULL THEN
+    RAISE EXCEPTION '斷言失敗：顧客端 view 外洩內部欄位 —— %（企劃書 7 節、3.2.2 節）', leaked;
+  END IF;
+  RAISE NOTICE '✓ 顧客端 view 未外洩任何內部欄位';
+
+  -- source 反過來是「必須存在」：少了它顧客會看到沒有信任標示的數值
+  IF NOT EXISTS (
+    SELECT 1 FROM information_schema.columns
+     WHERE table_name = 'public_assessments' AND column_name = 'source'
+  ) THEN
+    RAISE EXCEPTION '斷言失敗：public_assessments 缺少 source 欄位（企劃書 3.2.1 節）';
+  END IF;
+  RAISE NOTICE '✓ public_assessments 保有 source 欄位';
+END $$;
+
 
 \echo ''
 \echo '===== 測試 2：anon（未登入顧客）====='
@@ -191,12 +222,15 @@ SET request.jwt.claim.sub = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 
 \echo '可見的飯店（預期 2 筆，含未同意公開的）：'
 SELECT name FROM hotels ORDER BY name;
+SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見飯店') FROM hotels;
 
 \echo '可見的照片（預期 2 筆）：'
 SELECT count(*) AS 可見照片數 FROM space_photos;
+SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見照片') FROM space_photos;
 
 \echo '可見的熱點（預期 2 筆）：'
 SELECT count(*) AS 可見熱點數 FROM hotspots;
+SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見熱點') FROM hotspots;
 
 RESET ROLE;
 
@@ -206,22 +240,29 @@ RESET ROLE;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
+-- 這一組是整份腳本裡後果最嚴重的兩項：跨飯店寫入若真的成功，等於任何一家
+-- 飯店都能竄改同業的無障礙資料。原本兩項都不會讓腳本失敗——UPDATE 只是印出
+-- 列數由人眼看，INSERT 成功時只 RAISE NOTICE。改為斷言。
 \echo 'A 的管理員嘗試修改 B 飯店的評估值（預期影響 0 列）：'
 WITH upd AS (
   UPDATE assessments SET confirmed_value = 999
   WHERE id = 'b3b3b3b3-0000-0000-0000-000000000001'
   RETURNING 1
 )
-SELECT count(*) AS 被改動的列數 FROM upd;
+SELECT pg_temp.expect_count(count(*), 0, '跨飯店 UPDATE 被擋下（影響列數）') FROM upd;
 
+-- 注意這裡失敗的形式與 UPDATE 不同：
+-- UPDATE 被 RLS 擋下時不會報錯，只是符合 USING 的列數為 0，靜默影響 0 列；
+-- INSERT 被 WITH CHECK 擋下時會拋 42501（insufficient_privilege）。
+-- 兩種都要驗，只驗其中一種會漏掉另一半。
 \echo 'A 的管理員嘗試上傳照片到 B 飯店（預期 policy violation）：'
 DO $$
 BEGIN
   INSERT INTO space_photos (hotel_id, space_type, storage_path)
   VALUES ('22222222-2222-2222-2222-222222222222', 'bedroom', 'hack/1.jpg');
-  RAISE NOTICE '!!! 失敗：竟然可以寫入別家飯店';
+  RAISE EXCEPTION '斷言失敗：A 的管理員竟然可以寫入 B 飯店——跨飯店寫入未被 RLS 擋下';
 EXCEPTION WHEN insufficient_privilege THEN
-  RAISE NOTICE 'OK：跨飯店寫入被 RLS policy 拒絕';
+  RAISE NOTICE '✓ 跨飯店寫入被 RLS policy 拒絕';
 END $$;
 
 RESET ROLE;
