@@ -166,26 +166,37 @@ Windows 的 Git 預設 `core.autocrlf=true`（提交時轉 CRLF），Mac 是 LF�
 
 | 優先 | 任務 | 為什麼可獨立進行 |
 | --- | --- | --- |
-| 1 | **`.gitattributes`** | 全域設定，先做先合併 |
-| 2 | ESLint + Prettier | repo 目前完全沒有 |
-| 3 | Vitest + **tier 交界值測試** | 純函式，不碰 DB／網路 |
-| 4 | GitHub Actions CI：typecheck + build + lint + test | repo 目前沒有 `.github/` |
-| 5 | axe / a11y 自動檢測 | 這是無障礙產品卻沒有 a11y 工具 |
-| 6 | 顧客端 loading / error 狀態打磨 | mock 模式即可重現 |
-| 7 | 依 `DEPLOY_CHECKLIST.md` 執行部署與驗收 | 前端 mock 模式自足 |
+| 1 | **`.gitattributes`** | 全域設定，先做先合併 | ✅ `m/chore-gitattributes` |
+| 2 | ESLint + Prettier | repo 目前完全沒有 | |
+| 3 | Vitest 框架 + **前端**純函式測試 | 見下方更正 | |
+| 4 | GitHub Actions CI：typecheck + build + lint + test | repo 目前沒有 `.github/` | |
+| 5 | axe / a11y 自動檢測 | 這是無障礙產品卻沒有 a11y 工具 | |
+| 6 | 顧客端 loading / error 狀態打磨 | mock 模式即可重現 | |
+| 7 | 依 `DEPLOY_CHECKLIST.md` 執行部署與驗收 | 前端 mock 模式自足 | |
 
-#### 為什麼 tier 交界值測試值得優先
+#### ⚠️ 更正：tier 交界值測試改由 W1 負責
 
-級距查詢只比對 `min_percent` 並取 `tier_order` 最高組，不能用 `BETWEEN` ——
-級距連續時交界值會同時命中兩組並取到較低那組。
+原本把「tier 交界值測試」列給 M 並註明「純函式，不碰 DB」，**那是錯的**，
+兩個理由：
 
-| 分數 | 現行查詢 | `BETWEEN` 寫法 |
-| --- | --- | --- |
-| 30 | 部分符合 | 不符合 ❌ |
-| 60 | 符合 | 部分符合 ❌ |
+1. **交界值的判定邏輯在 SQL 裡，不在 JS 裡。**
+   `findTierForScore()` 送出的是
+   `WHERE min_percent <= $2 ORDER BY tier_order DESC LIMIT 1`，
+   會不會把 60 分判成「部分符合」取決於這段 SQL 與級距資料，
+   用 stub 假 `query` 測只會測到「有沒有把參數傳對」，測不到真正會出錯的地方。
+   **真正的交界值測試需要資料庫。**
+2. `api/**` 是 W1 的領域，M 不該碰。
 
-「有測試就會被抓到」的典型。對照表見
-`db/migrations/migration_add_accessibility_friendliness_score.sql` 第 5 節。
+M 仍然負責**建立測試框架**與**前端**純函式測試，可測且有價值的有：
+
+- `src/lib/booking.ts` 的 deep link 組裝 —— 純函式，輸入日期與飯店、輸出 URL
+- `src/constants/assessment.ts` —— 測「每個 `source` / `status` 列舉值都有對應的
+  顯示設定」。這能擋住日後新增狀態卻忘了補 mapping，正是企劃書 4.2 節
+  「元件內不得各自寫死判斷邏輯」要防的情況
+
+tier 交界值對照表見
+`db/migrations/migration_add_accessibility_friendliness_score.sql` 第 5 節，
+由 W1 在資料庫可用後補整合測試。
 
 #### M 開工指令
 
