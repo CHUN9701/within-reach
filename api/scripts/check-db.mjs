@@ -53,13 +53,22 @@ try {
      `SELECT EXISTS(SELECT 1 FROM regulation_standard_tiers) AS r`],
     ['auth schema 存在（Supabase Auth）',
      `SELECT EXISTS(SELECT 1 FROM information_schema.schemata WHERE schema_name='auth') AS r`],
+    // ⚠️ 這一項必須用 pg_constraint 查，不能用 information_schema。
+    // information_schema.constraint_column_usage 會依目前角色的權限過濾，
+    // 被參照的表在 auth schema（我們沒有完整權限）時該列不會出現，查詢就回報
+    // 「沒有外鍵」——false negative。實際上外鍵存在。
+    // 這個誤判害我一度以為 Stage 0 決策 #1 沒做、RLS 全部失效。
     ['users.id 參照 auth.users',
      `SELECT EXISTS(
-        SELECT 1 FROM information_schema.table_constraints tc
-        JOIN information_schema.constraint_column_usage ccu
-          ON ccu.constraint_name = tc.constraint_name
-        WHERE tc.table_name='users' AND tc.constraint_type='FOREIGN KEY'
-          AND ccu.table_schema='auth') AS r`],
+        SELECT 1
+          FROM pg_constraint c
+          JOIN pg_class     src    ON src.oid    = c.conrelid
+          JOIN pg_namespace src_ns ON src_ns.oid = src.relnamespace
+          JOIN pg_class     tgt    ON tgt.oid    = c.confrelid
+          JOIN pg_namespace tgt_ns ON tgt_ns.oid = tgt.relnamespace
+         WHERE c.contype = 'f'
+           AND src_ns.nspname = 'public' AND src.relname = 'users'
+           AND tgt_ns.nspname = 'auth'   AND tgt.relname = 'users') AS r`],
   ]
 
   console.log('')
