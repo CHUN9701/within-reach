@@ -35,8 +35,9 @@ export function buildBookingDeepLink(
     hotelId: hotel.id,
     checkin,
     checkout,
-    roomType: hotel.roomName,
     promoCode: CONVERSION.promoCode,
   })
+  // 房型只存在於 mock 資料。缺值時不要放一個 "undefined" 進 query string
+  if (hotel.roomName) params.set('roomType', hotel.roomName)
   return `${hotel.bookingBaseUrl}?${params.toString()}`
 }

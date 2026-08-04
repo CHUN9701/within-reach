@@ -23,6 +23,13 @@ import type { Hotel, Hotspot, Metric, SpacePhoto } from '../data/hotels'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:3001'
 
+/**
+ * 照片佔位圖。storage_path 目前沒有可存取的 URL（等 Supabase Storage 設定好
+ * 之後改為簽章網址），列表封面與詳情照片共用同一張，避免破圖。
+ */
+const PLACEHOLDER_PHOTO_URL =
+  'https://images.unsplash.com/photo-1621293954908-907159247fc8?auto=format&fit=crop&w=1600&q=80'
+
 /* ------------------------------------------------------------------ *
  * API 回傳的原始形狀（資料庫視角）
  * ------------------------------------------------------------------ */
@@ -33,6 +40,18 @@ interface ApiHotel {
   address: string
   lat: number | null
   lng: number | null
+}
+
+/**
+ * `/api/hotels` 的列表列。除基本欄位外帶回卡片實際要顯示的三項。
+ * 兩個 count 是 PostgreSQL 的 bigint，pg 驅動一律回字串（避免超過
+ * Number.MAX_SAFE_INTEGER 時靜默失真），所以這裡型別寫 string。
+ */
+interface ApiHotelListRow extends ApiHotel {
+  created_at: string | null
+  cover_path: string | null
+  space_count: string
+  confirmed_spaces: string
 }
 
 interface ApiHotspot {
@@ -53,6 +72,7 @@ interface ApiPhoto {
 }
 
 interface ApiHotelDetail extends ApiHotel {
+  created_at: string | null
   photos: ApiPhoto[]
 }
 
@@ -164,6 +184,39 @@ function normalizeCoord(value: number | null): number {
   return value <= 1 ? value * 100 : value
 }
 
+/**
+ * 經緯度 → 右欄地圖的百分比座標。
+ *
+ * CityMap 畫的是程序生成的抽象路網，不是真實地圖，所以這裡只需要一個
+ * 「相對位置合理」的投影：以台灣本島的外接框換算，讓北部的飯店落在上方、
+ * 南部在下方。原本的做法是所有飯店一律 (50, 50)，十間會疊成一個點。
+ *
+ * 邊界留 8% 邊距，免得最北／最南的點貼在畫布邊緣被裁掉。
+ */
+const TAIWAN_BOUNDS = { minLat: 21.9, maxLat: 25.35, minLng: 120.0, maxLng: 122.05 }
+
+function projectToMap(
+  lat: number | null,
+  lng: number | null,
+): { x: number; y: number } | undefined {
+  if (lat === null || lng === null) return undefined
+  const { minLat, maxLat, minLng, maxLng } = TAIWAN_BOUNDS
+  const clamp = (v: number) => Math.min(92, Math.max(8, v))
+  return {
+    x: clamp(((lng - minLng) / (maxLng - minLng)) * 100),
+    // 緯度往北變大，畫布 y 往下變大，所以要反轉
+    y: clamp((1 - (lat - minLat) / (maxLat - minLat)) * 100),
+  }
+}
+
+/** 2026-08 → "2026.08"。資料庫的 created_at 即「資訊提供起始」 */
+function toYearMonth(iso: string | null): string | undefined {
+  if (!iso) return undefined
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return undefined
+  return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}`
+}
+
 /* ------------------------------------------------------------------ *
  * 錯誤處理
  * ------------------------------------------------------------------ */
@@ -209,9 +262,43 @@ async function get<T>(path: string): Promise<T> {
  * 對外的取用函式
  * ------------------------------------------------------------------ */
 
-export async function fetchHotelList(): Promise<ApiHotel[]> {
-  const { hotels } = await get<{ hotels: ApiHotel[] }>('/api/hotels')
-  return hotels
+/**
+ * 顧客端列表。回傳的是**只填了真實存在的欄位**的 Hotel —— 房價、評分、
+ * 標籤、房型資料庫都沒有，一律留 undefined 讓元件不渲染那些區塊。
+ *
+ * 以前這裡回傳原始列，由 useCurrentHotel 用 `{ ...detail }` 補齊型別，
+ * 結果每一間都繼承了第一間的房價與評分。轉換放在這一層，缺值就是缺值。
+ */
+export async function fetchHotelList(): Promise<Hotel[]> {
+  const { hotels } = await get<{ hotels: ApiHotelListRow[] }>('/api/hotels')
+  return hotels.map((h) => ({
+    id: h.id,
+    name: h.name,
+    address: h.address,
+    tags: [],
+    facilities: [],
+    perks: [],
+    // 列表只給封面照，詳情頁才抓完整照片組
+    photos: h.cover_path ? [coverPhoto(h.id, h.cover_path)] : [],
+    spaceCount: Number(h.space_count),
+    confirmedSpaces: Number(h.confirmed_spaces),
+    certifiedSince: toYearMonth(h.created_at),
+    mapPoint: projectToMap(h.lat, h.lng),
+  }))
+}
+
+/**
+ * 封面照。與詳情頁同樣的限制：storage_path 還沒有可存取的 URL
+ * （等 Supabase Storage 設定好後改為簽章網址），先用佔位圖避免破圖。
+ */
+function coverPhoto(hotelId: string, storagePath: string): SpacePhoto {
+  return {
+    id: `${hotelId}-cover`,
+    url: PLACEHOLDER_PHOTO_URL,
+    spaceType: '走道',
+    caption: storagePath,
+    hotspots: [],
+  }
 }
 
 /**
@@ -268,7 +355,7 @@ export async function fetchHotel(id: string): Promise<Hotel> {
       id: p.id,
       // TODO storage_path 需要轉成可存取的 URL。等 Supabase Storage 設定好
       // 之後改為簽章網址；目前本機沒有實際檔案，先用佔位圖避免破圖
-      url: `https://images.unsplash.com/photo-1621293954908-907159247fc8?auto=format&fit=crop&w=1600&q=80`,
+      url: PLACEHOLDER_PHOTO_URL,
       spaceType: SPACE_TYPE_ZH[p.space_type] ?? '走道',
       caption: SPACE_TYPE_ZH[p.space_type] ?? p.space_type,
       hotspots,
@@ -278,22 +365,21 @@ export async function fetchHotel(id: string): Promise<Hotel> {
   return {
     id: detail.id,
     name: detail.name,
-    region: detail.address.slice(0, 3),
     address: detail.address,
-    // 以下欄位資料庫目前沒有，先給合理預設值。
-    // TODO 這些屬於商業資料（房價、房型、福利），schema 尚未涵蓋，
-    // 需要另外開表或擴充 hotels。列在 db/migrations/README.md 待決事項。
+    /*
+     * 以下欄位資料庫沒有，**一律留 undefined 或空陣列，不給假值**：
+     * region / roomName / price / priceLevel / rating / description /
+     * facilities / perks / bookingBaseUrl。
+     *
+     * 原本填的是 `priceLevel: '$$'`、`rating: 0`、`region` 取地址前三字，
+     * 那些會被顧客當成事實。屬於商業資料（房價、房型、福利）的部分 schema
+     * 尚未涵蓋，列在 db/migrations/README.md 的待決事項。
+     */
     tags: [],
-    roomName: '無障礙友善房',
-    price: 0,
-    priceLevel: '$$',
-    rating: 0,
-    description: '',
     facilities: [],
-    certifiedSince: '',
     perks: [],
-    bookingBaseUrl: '',
     photos,
-    mapPoint: { x: 50, y: 50 },
+    certifiedSince: toYearMonth(detail.created_at),
+    mapPoint: projectToMap(detail.lat, detail.lng),
   }
 }

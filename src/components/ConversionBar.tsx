@@ -1,6 +1,7 @@
 import { ArrowUpRight, Gift, Phone } from 'lucide-react'
 import type { Hotel } from '../data/hotels'
 import { CALENDAR, CONVERSION } from '../constants/copy'
+import { SOURCE_DISPLAY_STYLE } from '../constants/assessment'
 import { buildBookingDeepLink } from '../lib/booking'
 import SkeletonPrice from './SkeletonPrice'
 
@@ -36,7 +37,12 @@ export default function ConversionBar({
     >
       {/* 房價 */}
       <div className="min-w-[8.5rem]">
-        {priceReady ? (
+        {hotel.price === undefined ? (
+          /* 房價是 mock-only 資料；缺值時只留下 CTA，不顯示 NT$ 0 */
+          <div className="text-[11px] font-light text-white/70">
+            {SOURCE_DISPLAY_STYLE.unverified.label}
+          </div>
+        ) : priceReady ? (
           <div className="animate-fade-in">
             <div className="text-[11px] font-light text-white/80">
               {CONVERSION.priceLabel}

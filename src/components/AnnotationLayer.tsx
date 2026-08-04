@@ -1,8 +1,8 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Flag, MapPin, Ruler } from 'lucide-react'
 import type { SpacePhoto } from '../data/hotels'
 import type { ViewModeId } from '../constants/copy'
-import { MAIN_STAGE } from '../constants/copy'
+import { MAIN_STAGE, SCAN_SWEEP_MS } from '../constants/copy'
 import HotspotPopover from './HotspotPopover'
 import { ThresholdProfile } from './MicroDiagrams'
 
@@ -13,6 +13,8 @@ interface Props {
   onSelectHotspot: (id: string | null) => void
   /** 精簡版（浮動 Widget 側邊面板）縮小標註尺寸 */
   compact?: boolean
+  /** 掃描進行中：畫掃描帶，且熱點先不出現 */
+  scanning?: boolean
 }
 
 /** 由 path d 字串取出起點與終點座標（資料皆為 0-100 座標空間） */
@@ -32,6 +34,7 @@ export default function AnnotationLayer({
   activeHotspotId,
   onSelectHotspot,
   compact = false,
+  scanning = false,
 }: Props) {
   const ends = pathEnds(photo.pathLine)
   const activeIndex = photo.hotspots.findIndex((h) => h.id === activeHotspotId)
@@ -135,7 +138,9 @@ export default function AnnotationLayer({
       )}
 
       {/* ---------- 量測十字線標註 ---------- */}
-      {mode === 'route' && (
+      {/* 淨寬標註：沒有量測值就不顯示標籤（會變成「主動線淨寬 cm」），
+          十字線本身仍畫出來，因為它標的是位置而不是數值 */}
+      {mode === 'route' && photo.clearanceCm !== undefined && (
         <div
           className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 translate-y-3"
           style={{ marginTop: compact ? 8 : 14 }}
@@ -148,7 +153,18 @@ export default function AnnotationLayer({
       )}
 
       {/* ---------- 熱點 ---------- */}
-      {(mode === 'hotspots' || mode === 'route') &&
+      {/* 由上往下的掃描帶。時間長度取自 SCAN_SWEEP_MS，與 MainStage 的計時器
+          同一個來源，所以掃描線抵達底部的瞬間正好是熱點浮現的瞬間 */}
+      {scanning && (
+        <div
+          className="scan-band animate-scan-sweep"
+          style={{ '--scan-ms': `${SCAN_SWEEP_MS}ms` } as CSSProperties}
+          aria-hidden="true"
+        />
+      )}
+
+      {!scanning &&
+        (mode === 'hotspots' || mode === 'route') &&
         photo.hotspots.map((hotspot, index) => {
           const numbered = mode === 'hotspots'
           const isActive = hotspot.id === activeHotspotId
@@ -164,7 +180,12 @@ export default function AnnotationLayer({
               className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${hotspot.x}%`, top: `${hotspot.y}%` }}
             >
-              <span className="relative grid place-items-center">
+              {/* 逐一浮現而非整組同時跳出：讀起來像「一個一個被找出來」。
+                  最後一個延遲約 0.2s，不會拖慢整體感受 */}
+              <span
+                className="animate-dot-pop relative grid place-items-center"
+                style={{ animationDelay: `${index * 70}ms` }}
+              >
                 <span
                   className={`absolute rounded-full bg-white/70 animate-breathe ${
                     numbered ? 'h-7 w-7' : 'h-5 w-5'

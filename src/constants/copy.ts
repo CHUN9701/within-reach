@@ -90,7 +90,12 @@ export const MAIN_STAGE = {
    * 「檢測」會讓使用者以為系統剛做了分析。若要換成如實的措辭，建議
    * 「一鍵總覽」或「查看全部標註」。
    */
+  /** 月曆右側的位置定位器 */
+  locatorLabel: '目前位置',
+  locatorEmpty: '尚無座標資訊',
   quickScanLabel: '一鍵檢測',
+  /** 掃描中的狀態文字 */
+  quickScanRunningLabel: '掃描中…',
   spaceTypeLabel: '空間類型',
   hotspotHint: '點擊編號查看空間資訊',
   closeLabel: '關閉',
@@ -113,7 +118,12 @@ export const CONVERSION = {
 
 export const SIDEBAR = {
   title: '合作飯店',
-  mapCaption: '合作飯店分布',
+  /**
+   * 清單小標。
+   * 原文是「合作飯店分布」，指的是背後那張示意路網底圖；底圖移除後那句話
+   * 不再對應畫面上的任何東西，改成描述清單本身。
+   */
+  listCaption: '依名稱排序，點選查看空間資訊',
   filterLabel: '快速篩選',
   filterAllLabel: '全部',
   emptyLabel: '沒有符合條件的飯店',
@@ -187,6 +197,15 @@ export const WIDGET = {
   closeLabel: '關閉',
   embedNote: '此元件可嵌入飯店官網',
 } as const
+
+/**
+ * 一鍵檢測的掃描時間（毫秒）。
+ *
+ * 這個數字同時餵給 CSS 動畫（`--scan-ms`）與 JS 的 setTimeout —— 掃描線走完
+ * 的瞬間就是熱點浮現的瞬間，兩邊若各寫一個值，使用者會看到掃完之後空一拍
+ * 才出現點點。
+ */
+export const SCAN_SWEEP_MS = 1400
 
 export const A11Y_TAGS = ['孝親友善', '推車友善', '樂齡防滑'] as const
 export type A11yTag = (typeof A11Y_TAGS)[number]

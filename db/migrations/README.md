@@ -4,8 +4,21 @@
 
 ## 執行狀態
 
-四份檔案已在 **PostgreSQL 17.10** 上依序完整跑過，全部零錯誤
-（`psql -v ON_ERROR_STOP=1`）。驗證結果：
+全部檔案已在 **PostgreSQL 17.10** 上依序完整跑過，全部零錯誤
+（`psql -v ON_ERROR_STOP=1`）。2026-08-03 於 macOS 本機（Postgres.app 17.10，
+埠 5433）重跑一次確認，筆數與下表一致。
+
+> **⚠️ 這份紀錄原本只涵蓋四份 migration，且寫於 `d3ea536`（users 改為參照
+> `auth.users`）之前。** 那個 commit 之後 `base_schema.sql` 會參照 `auth.users`，
+> 於是在純 PostgreSQL 上**單獨跑第 0 份就會失敗**：
+>
+> ```
+> ERROR: schema "auth" does not exist
+> ```
+>
+> 所以本機必須先跑 `db/local/auth_stub.sql`。順序見下節，已更新。
+
+驗證結果：
 
 | 檢查項目 | 結果 |
 | --- | --- |
@@ -40,14 +53,31 @@
 
 | # | 檔案 | 內容 |
 | --- | --- | --- |
-| 0 | `base_schema.sql` | 企劃書 3.1 節的六張基礎表 + 外鍵索引 |
-| 1 | `regulation_standards_schema_and_seed.sql` | 建 `regulation_standards` 法規門檻主表 + 42 筆 seed data。自我完備，不依賴基礎表 |
-| 2 | `migration_feature_type_to_fk.sql` | 建 `feature_catalog`，補 3 筆規範列，`hotspots.feature_type` 由 CHECK 改為外鍵 |
-| 3 | `migration_add_accessibility_friendliness_score.sql` | 建 `regulation_standard_tiers` 級距表，新增整體評分項目，`assessments` 加 `score_percent` / `regulation_tier_id`，建 `assessment_results_with_tier` view |
+| 0 | `db/local/auth_stub.sql` | **本機才需要。**建 `auth` schema、`auth.users` 表與 `auth.uid()`。Supabase 上這些原生就有，跳過此份 |
+| 1 | `base_schema.sql` | 企劃書 3.1 節的六張基礎表 + 外鍵索引 |
+| 2 | `regulation_standards_schema_and_seed.sql` | 建 `regulation_standards` 法規門檻主表 + 42 筆 seed data。自我完備，不依賴基礎表 |
+| 3 | `migration_feature_type_to_fk.sql` | 建 `feature_catalog`，補 3 筆規範列，`hotspots.feature_type` 由 CHECK 改為外鍵 |
+| 4 | `migration_add_accessibility_friendliness_score.sql` | 建 `regulation_standard_tiers` 級距表，新增整體評分項目，`assessments` 加 `score_percent` / `regulation_tier_id`，建 `assessment_results_with_tier` view |
+| 5 | `rls_and_public_views.sql` | 開啟 RLS、建立 policy 與 `public_*` 顧客端公開 view。**用到 `auth.uid()`，所以必須排在第 0 份之後** |
+| 6 | `db/local/seed_dev.sql` | 開發用示範資料（3 間飯店 / 4 張照片 / 6 個熱點 / 6 筆評估）。非必要，但沒有它前端 API 模式會是空的 |
 
-第 0 份必須最先跑：第 2 份要 `ALTER TABLE hotspots`、第 3 份要
-`ALTER TABLE assessments`，兩張表都由第 0 份建立。第 1 份自我完備，
-順序上放第 0 份之後只是為了讓第 2 份能接著跑。
+相依關係（這是順序的唯一理由，不是重要性排序）：
+
+- 第 0 份最先：第 1 份的 `users.id` 參照 `auth.users(id)`，第 5 份的 policy 呼叫
+  `auth.uid()`。純 PostgreSQL 沒有 `auth` schema，缺這份會直接報
+  `schema "auth" does not exist`。
+- 第 1 份在第 3、4 份之前：第 3 份要 `ALTER TABLE hotspots`、第 4 份要
+  `ALTER TABLE assessments`，兩張表都由第 1 份建立。
+- 第 2 份自我完備，放在第 1 份之後只是為了讓第 3 份能接著跑。
+
+**跑到一半失敗就重建資料庫，不要接著補。** psql 是逐句 commit（這些檔案沒有包在
+單一交易裡），失敗時前面的物件已經留在庫裡，再跑一次只會得到
+`relation "hotels" already exists` 這種掩蓋原始錯誤的訊息：
+
+```bash
+dropdb  -h localhost -p 5433 -U postgres hotel_safety_dev
+createdb -h localhost -p 5433 -U postgres hotel_safety_dev
+```
 
 `base_schema.sql` 的建表順序與企劃書 3.1 節不同：企劃書是照概念重要性
 排的，`space_photos.uploaded_by` 參照 `users(id)` 但 `users` 寫在後面，

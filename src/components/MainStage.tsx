@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BadgeCheck, MapPin, RotateCcw, Ruler, Search, Sparkles } from 'lucide-react'
 import type { Hotel, SpacePhoto } from '../data/hotels'
-import { MAIN_STAGE, NAV, VIEW_MODES } from '../constants/copy'
+import { MAIN_STAGE, NAV, SCAN_SWEEP_MS, VIEW_MODES } from '../constants/copy'
 import type { ViewModeId } from '../constants/copy'
 import AnnotationLayer from './AnnotationLayer'
+import CityMap from './CityMap'
 import ConversionBar from './ConversionBar'
 import HotelDetails from './HotelDetails'
 import { FilmstripThumb } from './PhotoFilmstrip'
@@ -12,6 +13,8 @@ import { ThresholdProfile, TurningRadiusDiagram } from './MicroDiagrams'
 
 interface Props {
   hotel: Hotel
+  /** 月曆右側定位器的標記點；active 為目前選定的飯店 */
+  mapPoints: { id: string; x: number; y: number; active: boolean }[]
   photo: SpacePhoto
   priceReady: boolean
   onNotify: (message: string) => void
@@ -24,6 +27,7 @@ interface Props {
 /** 中央主舞台：飯店資訊頁 + AI 空間實測工具 */
 export default function MainStage({
   hotel,
+  mapPoints,
   photo,
   priceReady,
   onNotify,
@@ -33,9 +37,26 @@ export default function MainStage({
 }: Props) {
   const [mode, setMode] = useState<ViewModeId>('route')
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null)
+  /** 掃描進行中：此時熱點先不畫，等掃描線走完才浮現 */
+  const [scanning, setScanning] = useState(false)
+  const scanTimer = useRef<number | null>(null)
 
   // 切換照片或模式時，收起既有的數據卡
   useEffect(() => setActiveHotspotId(null), [photo.id, mode])
+
+  // 換照片就中止掃描，否則掃描線會停在新照片上不動
+  useEffect(() => {
+    setScanning(false)
+    if (scanTimer.current !== null) window.clearTimeout(scanTimer.current)
+  }, [photo.id])
+
+  // 卸載時清掉計時器，避免 setState 打在已卸載的元件上
+  useEffect(
+    () => () => {
+      if (scanTimer.current !== null) window.clearTimeout(scanTimer.current)
+    },
+    [],
+  )
 
   /**
    * 一鍵總覽：切到熱點檢視並回報這張照片各筆資料的來源分佈。
@@ -54,11 +75,33 @@ export default function MainStage({
 
     const metrics = photo.hotspots.flatMap((h) => h.metrics)
     const count = (s: string) => metrics.filter((m) => m.source === s).length
-
-    onNotify(
+    const summary =
       `${photo.hotspots.length} 個標註點／已確認 ${count('hotel_confirmed')} 項、` +
-        `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`,
-    )
+      `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`
+
+    /*
+     * 由上往下掃描，掃完才出現標註點。順序本身在說一件事：先看過整個空間，
+     * 才給出標註。若點點與掃描線同時出現，那就只是裝飾動畫。
+     *
+     * 減少動態偏好下直接給結果，不掃描也不等待（CSS 同步隱藏掃描帶），
+     * 因為前庭功能障礙使用者對大面積位移敏感 —— 這在無障礙產品上不能省。
+     */
+    const reduceMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    if (reduceMotion) {
+      setScanning(false)
+      onNotify(summary)
+      return
+    }
+
+    if (scanTimer.current !== null) window.clearTimeout(scanTimer.current)
+    setScanning(true)
+    scanTimer.current = window.setTimeout(() => {
+      setScanning(false)
+      onNotify(summary)
+    }, SCAN_SWEEP_MS)
   }
 
   const turningPass = (photo.turningRadiusCm ?? 0) >= 150
@@ -106,6 +149,7 @@ export default function MainStage({
               mode={mode}
               activeHotspotId={activeHotspotId}
               onSelectHotspot={setActiveHotspotId}
+              scanning={scanning}
             />
 
             {/* 空間類型 */}
@@ -127,7 +171,10 @@ export default function MainStage({
               </span>
             </div>
 
-            {/* 側掛數據卡：迴轉半徑 */}
+            {/* 側掛數據卡：迴轉半徑。
+                沒有量測值就整張卡不畫 —— 原本顯示「cm △」與「Ø 0 cm」，那不是
+                「注意」，而是根本還沒有這筆資料（三層信任的第三態）。 */}
+            {photo.turningRadiusCm !== undefined && (
             <div className="pointer-events-none absolute left-3 top-1/2 hidden w-[136px] -translate-y-1/2 rounded-3xl border border-white/70 bg-white/70 p-3 shadow-lg shadow-black/15 backdrop-blur-xl 2xl:block">
               <div className="mb-1 flex items-center gap-1.5">
                 <RotateCcw className="h-3.5 w-3.5 text-ink-600" strokeWidth={1.5} />
@@ -150,8 +197,10 @@ export default function MainStage({
                 {MAIN_STAGE.turningCardHint}
               </p>
             </div>
+            )}
 
-            {/* 側掛數據卡：高低差 */}
+            {/* 側掛數據卡：高低差。同理 */}
+            {photo.thresholdCm !== undefined && (
             <div className="pointer-events-none absolute right-3 top-1/2 hidden w-[136px] -translate-y-1/2 rounded-3xl border border-white/70 bg-white/70 p-3 shadow-lg shadow-black/15 backdrop-blur-xl 2xl:block">
               <div className="mb-1 flex items-center gap-1.5">
                 <Ruler className="h-3.5 w-3.5 text-ink-600" strokeWidth={1.5} />
@@ -175,6 +224,7 @@ export default function MainStage({
                 {MAIN_STAGE.thresholdCardHint}
               </p>
             </div>
+            )}
           </div>
 
           {/* 橫向縮圖列（平板以下取代左欄） */}
@@ -217,10 +267,14 @@ export default function MainStage({
             <button
               type="button"
               onClick={handleQuickScan}
-              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900"
+              disabled={scanning}
+              aria-busy={scanning}
+              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900 disabled:opacity-70"
             >
               <Sparkles className="h-4 w-4 text-brand-700" strokeWidth={2} />
-              {MAIN_STAGE.quickScanLabel}
+              {scanning
+                ? MAIN_STAGE.quickScanRunningLabel
+                : MAIN_STAGE.quickScanLabel}
             </button>
           </div>
         </div>
@@ -229,9 +283,36 @@ export default function MainStage({
         <HotelDetails hotel={hotel} priceReady={priceReady} />
       </div>
 
-      {/* ---------- 行程月曆 ---------- */}
-      <div className="shrink-0">
-        <TourCalendar offsetDays={offsetDays} onSelect={onSelectDate} />
+      {/* ---------- 行程月曆 + 定位器 ---------- */}
+      <div className="flex shrink-0 items-end gap-4">
+        {/* span 由 12 天縮到 10 天，讓出定位器的寬度。月曆本身是 flex-1，
+            所以視窗變窄時它會先縮，定位器維持固定尺寸 */}
+        <TourCalendar offsetDays={offsetDays} onSelect={onSelectDate} span={10} />
+
+        {/*
+         * 目前飯店的位置。窄螢幕（<1024px）隱藏：那個寬度下月曆本身已經要
+         * 橫向擠壓，再切一塊給定位器只會兩邊都難用。
+         */}
+        <div className="hidden shrink-0 lg:block">
+          <div className="mb-2 flex items-baseline gap-2">
+            <h3 className="text-[11px] font-light tracking-wide text-ink-600">
+              {MAIN_STAGE.locatorLabel}
+            </h3>
+            <span className="truncate text-[11px] font-medium text-ink-800">
+              {hotel.region ?? hotel.name}
+            </span>
+          </div>
+          {mapPoints.some((p) => p.active) ? (
+            <div className="relative h-[76px] w-[196px] overflow-hidden rounded-2xl bg-white/45 ring-1 ring-white/70">
+              <CityMap points={mapPoints} />
+            </div>
+          ) : (
+            /* 沒有座標就說沒有，不畫一張沒有標記的地圖 */
+            <div className="grid h-[76px] w-[196px] place-items-center rounded-2xl bg-white/35 text-[11px] font-light text-ink-500 ring-1 ring-white/70">
+              {MAIN_STAGE.locatorEmpty}
+            </div>
+          )}
+        </div>
       </div>
 
       {/* ---------- 轉換列 ---------- */}

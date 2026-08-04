@@ -123,10 +123,19 @@ RESET ROLE;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 
-\echo '可見的飯店（預期看得到自己的 B，即使未同意公開）：'
+-- 同上：自己的 B（未同意公開仍看得到）加上公開的 A，共 2 筆。
+\echo '可見的飯店（預期 2 筆：公開的 A + 自己的 B，未同意公開也看得到）：'
 SELECT name FROM hotels ORDER BY name;
 
-\echo '可見的照片（預期只有 b/1.jpg，不含 A 的）：'
+-- 預期 a/1.jpg + b/1.jpg 兩筆，**這不是外洩**：
+-- PostgreSQL 的多條 permissive policy 是 OR 關係，所以 hotel_admin 同時保有
+-- anon 級的公開讀取權。a/1.jpg 屬於已同意公開的飯店 A，測試 2 已證實連未登入
+-- 的 anon 都看得到它。反向才是真正的邊界，且成立：測試 3 的 admin A 看不到
+-- b/1.jpg（飯店 B 未同意公開）。
+--
+-- 這行原本寫「預期只有 b/1.jpg」，那是把 policy 當成互斥來想。實跑會得到兩筆，
+-- 於是每次跑都像測試失敗 —— 錯的是預期，不是 policy。
+\echo '可見的照片（預期 a/1.jpg + b/1.jpg：自己的 b，加上公開的 a）：'
 SELECT storage_path FROM space_photos ORDER BY storage_path;
 
 RESET ROLE;

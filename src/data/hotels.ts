@@ -46,30 +46,55 @@ export interface SpacePhoto {
   turningRadiusCm?: number // 迴轉半徑
 }
 
+/**
+ * 一間飯店。
+ *
+ * ⚠️ 選填欄位不是「還沒填」，而是**資料庫真的沒有這些欄位**。`hotels` 表只有
+ * id / name / address / lat / lng / contact_email / pdpa_consent / created_at；
+ * 房價、評分、標籤、房型、福利只存在於 mock 資料（供投資人展示）。
+ *
+ * 這些欄位原本是必填，於是 API 模式下 `src/api/client.ts` 只能捏值來滿足型別
+ * —— `priceLevel: '$$'`、`rating: 0`、`region` 取地址前三字、`mapPoint` 一律
+ * (50, 50)，而 `useCurrentHotel` 更把第一間的資料整包複製給其他每一間。顧客
+ * 因此看到不存在的數字，而這個產品的核心主張正是「誠實標示每一筆資料的來源」
+ * （企劃書 1.3 節）。
+ *
+ * 所以改成選填：**沒有的資料就不顯示**，由元件負責在缺值時不渲染那一塊。
+ */
 export interface Hotel {
   id: string
   name: string
-  region: string
   address: string
+  /** 行政區。資料庫只有完整地址，API 模式下為 undefined */
+  region?: string
   tags: A11yTag[]
-  roomName: string
-  price: number
+  roomName?: string
+  price?: number
   /** 價位級距，右欄卡片用 */
-  priceLevel: '$' | '$$' | '$$$'
-  rating: number
-  description: string
+  priceLevel?: '$' | '$$' | '$$$'
+  rating?: number
+  description?: string
   facilities: FacilityId[]
   /**
    * 資訊提供起始年月，例：2025.03。
-   * TODO 資料庫沒有對應欄位，且原本語意是「認證起始」。留存與否待決
-   * （企劃書 1.1 節：系統不對外宣稱提供認證）。
+   * API 模式取自 `hotels.created_at`；原本語意是「認證起始」，已依企劃書
+   * 1.1 節（系統不對外宣稱提供認證）改為「資訊提供起始」。
    */
-  certifiedSince: string
+  certifiedSince?: string
   perks: string[] // 官網直訂福利
-  bookingBaseUrl: string
+  bookingBaseUrl?: string
   photos: SpacePhoto[]
-  /** 右欄地圖上的座標（百分比，0-100） */
-  mapPoint: { x: number; y: number }
+  /**
+   * 空間總數與已由飯店確認的空間數。
+   *
+   * 列表卡片只拿得到 `/api/hotels` 的聚合值，拿不到每張照片的細節，所以不能
+   * 用 `photos.length` 代替 —— 那個數字在列表裡永遠是 0 或 1。缺值時元件會
+   * 退回從 `photos` 自行計算（mock 模式走這條）。
+   */
+  spaceCount?: number
+  confirmedSpaces?: number
+  /** 右欄地圖上的座標（百分比，0-100）。API 模式由經緯度投影而得 */
+  mapPoint?: { x: number; y: number }
 }
 
 /* ------------------------------------------------------------------ *
@@ -163,12 +188,12 @@ function jitter(hotelIndex: number, salt: number, spread: number): number {
  * 而調整過比例。接真實 API 後這個函式會整個移除。
  */
 const SOURCE_CYCLE: AssessmentSource[] = [
-  'hotel_confirmed',
-  'hotel_confirmed',
+  'hotel_submitted',
+  'hotel_submitted',
   'ai_detected',
-  'hotel_confirmed',
+  'hotel_submitted',
   'unverified',
-  'hotel_confirmed',
+  'hotel_submitted',
   'ai_detected',
 ]
 
@@ -532,14 +557,14 @@ function buildPhotos(hotelId: string, hotelIndex: number): SpacePhoto[] {
         )
 
       // 特例：浴室門型為文字型指標。門型屬於飯店自己一定知道的事實，
-      // 不需要 AI 偵測，故一律標為飯店已確認。
+      // 不需要 AI 偵測，故一律標為飯店提供。
       if (hs.key === 'bath-door') {
         const isOutward = hotelIndex % 4 === 3
         metrics.push({
           name: '門型',
           value: isOutward ? '外開門' : '橫拉門',
           status: isOutward ? 'attention' : 'pass',
-          source: 'hotel_confirmed',
+          source: 'hotel_submitted',
         })
       }
 

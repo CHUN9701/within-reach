@@ -85,6 +85,20 @@ export default function App() {
           <MainStage
             hotel={hotel}
             photo={photo}
+            /* 月曆右側的定位器。沒有座標的飯店不畫點（API 模式下若
+               lat/lng 為 null 會是 undefined），active 標出目前選定那間 */
+            mapPoints={hotels.flatMap((h) =>
+              h.mapPoint
+                ? [
+                    {
+                      id: h.id,
+                      x: h.mapPoint.x,
+                      y: h.mapPoint.y,
+                      active: h.id === hotel.id,
+                    },
+                  ]
+                : [],
+            )}
             priceReady={priceReady}
             onNotify={notify}
             offsetDays={stayOffset}
@@ -93,7 +107,6 @@ export default function App() {
           />
 
           <HotelSidebar
-            hotels={hotels}
             filteredHotels={filteredHotels}
             activeHotelId={hotel.id}
             activeTags={activeTags}

@@ -1,6 +1,12 @@
 /**
- * 單色城市道路網（純程序繪製，無外部資源）。
- * 作為右欄面板的透明底圖，飯店卡疊在其上。
+ * 示意城市道路網（純程序繪製，無外部資源）。
+ *
+ * 原本鋪在右欄當整面底圖，但卡片幾乎蓋滿面板，只從縫隙露出線段，讀起來是
+ * 雜訊。現在改成月曆右側的小型定位器：顯示目前選定飯店在哪一帶，選別間就
+ * 跟著移動。
+ *
+ * ⚠️ 這是**示意**路網，不是真實街道。標記點由經緯度投影到這個抽象格線上
+ * （見 src/api/client.ts 的 projectToMap），只表達相對位置。
  */
 
 interface Props {
@@ -43,7 +49,10 @@ export default function CityMap({ points }: Props) {
   return (
     <svg
       viewBox="0 0 100 100"
-      preserveAspectRatio="xMidYMid slice"
+      /* 用 none 而不是 slice：定位器是寬扁的框，slice 會把上下裁掉，
+         最北或最南的飯店標記就消失了。拉伸會讓格線比例失真，但這是示意
+         路網，保住「每個點都看得到」比保住方格更重要。 */
+      preserveAspectRatio="none"
       aria-hidden="true"
       className="absolute inset-0 h-full w-full"
     >

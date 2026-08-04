@@ -94,6 +94,13 @@
   --animate-toast-in: toast-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-drift: drift 40s ease-in-out infinite alternate;
   --animate-slide-in: slide-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /*
+   * 一鍵檢測的掃描效果。時間長度由 --scan-ms 決定（MainStage 以同一個常數
+   * 設定它），因為掃描線跑完的時刻就是熱點出現的時刻 —— CSS 與 JS 各寫一個
+   * 數字的話，兩者會不同步，看起來像卡頓。
+   */
+  --animate-scan-sweep: scan-sweep var(--scan-ms, 1400ms) cubic-bezier(0.4, 0, 0.6, 1) both;
+  --animate-dot-pop: dot-pop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes slide-in {
@@ -104,6 +111,39 @@
   to {
     opacity: 1;
     transform: none;
+  }
+}
+
+/*
+ * 掃描帶：高度是容器的 20%，所以 translateY 的百分比是「自身高度」的倍數，
+ * 500% 剛好等於容器高度。用 transform 而非 top，位移只走合成不觸發 layout。
+ */
+@keyframes scan-sweep {
+  from {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  88% {
+    opacity: 1;
+  }
+  to {
+    transform: translateY(500%);
+    opacity: 0;
+  }
+}
+
+/* 掃描完成後熱點逐一浮現 */
+@keyframes dot-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -406,6 +446,39 @@
     &:hover {
       transform: none;
     }
+  }
+}
+
+/*
+ * 掃描帶的外觀。刻意用品牌藍的半透明漸層加一條亮邊，而不是科幻風的雷射線：
+ * 這個產品的其他部分都很克制，掃描效果如果太搶眼會像在宣稱系統真的在做量測
+ * （企劃書 1.2 節：AI 不產生精確數值判定）。
+ */
+@utility scan-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 20%;
+  pointer-events: none;
+  z-index: 15;
+  background: linear-gradient(
+    to bottom,
+    rgb(70 112 197 / 0) 0%,
+    rgb(70 112 197 / 0.1) 55%,
+    rgb(120 170 255 / 0.28) 92%,
+    rgb(255 255 255 / 0.85) 100%
+  );
+  box-shadow: 0 2px 12px rgb(70 112 197 / 0.35);
+}
+
+/*
+ * 減少動態偏好下不掃描：前庭功能障礙使用者對大面積位移敏感。
+ * JS 端也會跳過等待直接顯示熱點，所以兩邊行為一致。
+ */
+@media (prefers-reduced-motion: reduce) {
+  .scan-band {
+    display: none;
   }
 }
 

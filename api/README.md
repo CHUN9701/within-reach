@@ -25,9 +25,19 @@ npm run typecheck
 本機接 PostgreSQL 17.10（埠 5433），正式環境接 Supabase。兩者都是真正的
 PostgreSQL，**只需要換 `DATABASE_URL`**，程式碼不必改動。
 
-前置：資料庫要先跑過 `db/migrations/` 的五份 SQL 加上
-`db/local/auth_stub.sql` 與 `db/local/seed_dev.sql`。順序見
-`db/migrations/README.md`。
+前置：資料庫要先依序跑過七份 SQL —— **`db/local/auth_stub.sql` 必須最先**
+（純 PostgreSQL 沒有 `auth` schema，而 `base_schema.sql` 會參照 `auth.users`），
+接著 `db/migrations/` 的五份，最後 `db/local/seed_dev.sql`。
+完整順序與相依理由見 `db/migrations/README.md`。
+
+本機用 Postgres.app（macOS 13 上 Homebrew 已無 bottle，會從原始碼編譯）：
+
+```bash
+PGBIN=/Applications/Postgres.app/Contents/Versions/17/bin
+"$PGBIN/pg_ctl" -D "$HOME/Library/Application Support/Postgres/var-17" start
+```
+
+資料目錄的 `postgresql.conf` 已把 `port` 改為 5433，對上 `.env.example`。
 
 ## 端點
 

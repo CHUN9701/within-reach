@@ -20,14 +20,45 @@ export const hotelsRouter = Router()
  *    不可省略。少了它，顧客會看到沒有信任標示的數值。
  */
 
-/** GET /api/hotels — 顧客端列表 */
+/**
+ * GET /api/hotels — 顧客端列表
+ *
+ * 除了基本欄位，一併回傳卡片實際要顯示的三項：封面照、空間數、已由飯店確認
+ * 的空間數。原本只回 id/name/address/lat/lng，前端為了填滿卡片就自己捏值
+ * （`priceLevel: '$$'`、`rating: 0`、把第一間的資料複製給其他每一間），顧客
+ * 因此看到的是不存在的數字 —— 對一個以「誠實標示資料來源」為核心的產品，
+ * 那比缺漏更糟。
+ *
+ * 三個聚合都走 public_* view，所以 anon 看得到的範圍與 RLS 一致。
+ * `confirmed_spaces` 數的是「至少有一筆 hotel_confirmed 評估」的空間，
+ * 不是照片數 —— 卡片上那行字寫的就是「已確認」。
+ */
 hotelsRouter.get('/', async (_req, res, next) => {
   try {
     const hotels = await withRole('anon', async (query) => {
       const { rows } = await query(
-        `SELECT id, name, address, lat, lng
-           FROM public_hotels
-          ORDER BY name`,
+        `SELECT h.id,
+                h.name,
+                h.address,
+                h.lat,
+                h.lng,
+                h.created_at,
+                (SELECT p.storage_path
+                   FROM public_space_photos p
+                  WHERE p.hotel_id = h.id
+                  ORDER BY p.captured_at NULLS LAST, p.id
+                  LIMIT 1)                                    AS cover_path,
+                (SELECT count(*)
+                   FROM public_space_photos p
+                  WHERE p.hotel_id = h.id)                    AS space_count,
+                (SELECT count(DISTINCT p.id)
+                   FROM public_space_photos p
+                   JOIN public_hotspots hs ON hs.photo_id = p.id
+                   JOIN public_assessments a ON a.hotspot_id = hs.id
+                  WHERE p.hotel_id = h.id
+                    AND a.source = 'hotel_confirmed')         AS confirmed_spaces
+           FROM public_hotels h
+          ORDER BY h.name`,
       )
       return rows
     })
@@ -44,7 +75,8 @@ hotelsRouter.get('/:id', async (req, res, next) => {
 
     const result = await withRole('anon', async (query) => {
       const hotel = await query(
-        `SELECT id, name, address, lat, lng
+        // created_at 即前端的「資訊提供起始」，列表與詳情都需要
+        `SELECT id, name, address, lat, lng, created_at
            FROM public_hotels
           WHERE id = $1`,
         [req.params.id],

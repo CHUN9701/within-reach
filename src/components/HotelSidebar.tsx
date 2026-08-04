@@ -1,11 +1,13 @@
 import type { Hotel } from '../data/hotels'
 import type { A11yTag } from '../constants/copy'
 import { A11Y_TAGS, SIDEBAR } from '../constants/copy'
-import CityMap from './CityMap'
 import HotelCard from './HotelCard'
 
 interface Props {
-  hotels: Hotel[]
+  /*
+   * 全部飯店（未經標籤篩選）原本只給底圖畫標記點用。底圖移除後這個 prop
+   * 不再需要 —— 清單本身讀的是 filteredHotels。
+   */
   filteredHotels: Hotel[]
   activeHotelId: string
   activeTags: A11yTag[]
@@ -15,11 +17,10 @@ interface Props {
 }
 
 /**
- * 右欄：城市地圖為底，合作飯店卡垂直堆疊其上。
+ * 右欄：合作飯店卡垂直堆疊。
  * 平板以下由 App 改為頁面下方的橫向滾動卡片列。
  */
 export default function HotelSidebar({
-  hotels,
   filteredHotels,
   activeHotelId,
   activeTags,
@@ -29,16 +30,16 @@ export default function HotelSidebar({
 }: Props) {
   return (
     <aside className="glass relative hidden w-[352px] shrink-0 flex-col overflow-hidden xl:flex">
-      {/* 底圖：城市道路網 */}
-      <CityMap
-        points={hotels.map((h) => ({
-          id: h.id,
-          x: h.mapPoint.x,
-          y: h.mapPoint.y,
-          active: h.id === activeHotelId,
-        }))}
-      />
-
+      {/*
+       * 這裡原本鋪一張 CityMap（程序繪製的示意路網）當底圖，卡片疊在上面。
+       * 移除的理由：卡片幾乎蓋滿整個面板，路網只從卡片之間的縫隙露出來，
+       * 讀起來是雜訊而不是地圖 —— 而且它是「示意」路網，不是真實地理位置，
+       * 留著會讓人以為那些線代表實際街道。
+       *
+       * CityMap.tsx 保留未刪：等真的接上地圖服務時，那支元件的座標投影與
+       * 標記樣式還用得到。要恢復的話把這段換回 <CityMap points={...} /> 即可，
+       * 座標來源是 Hotel.mapPoint（client.ts 的 projectToMap 仍在產生它）。
+       */}
       <div className="relative flex min-h-0 flex-1 flex-col">
         <header className="px-4 pb-3 pt-4">
           <div className="flex items-baseline gap-2">
@@ -50,7 +51,7 @@ export default function HotelSidebar({
             </span>
           </div>
           <p className="mt-0.5 text-[10px] font-light text-ink-600">
-            {SIDEBAR.mapCaption}
+            {SIDEBAR.listCaption}
           </p>
 
           {/* 標籤快篩 */}

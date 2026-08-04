@@ -72,13 +72,15 @@ export function useCurrentHotel(): CurrentHotelState {
         const detail = await fetchHotel(list[0].id)
         if (cancelled) return
 
-        setHotels(
-          list.map((h) =>
-            h.id === detail.id
-              ? detail
-              : ({ ...detail, id: h.id, name: h.name, address: h.address, photos: [] } as Hotel),
-          ),
-        )
+        /*
+         * 只把「當前那一間」換成完整詳情，其餘保留列表版本。
+         *
+         * 原本是 `{ ...detail, id, name, address, photos: [] }` —— 那個展開會
+         * 把第一間的房價、評分、標籤、說明複製給其他每一間，畫面上看不出是
+         * 假的（右欄會顯示錯誤的地區與 ★0.0）。而 `as Hotel` 讓 tsc 檢查不到。
+         * 現在 fetchHotelList 已回傳只填真實欄位的 Hotel，直接用即可。
+         */
+        setHotels(list.map((h) => (h.id === detail.id ? detail : h)))
         setHotelId(detail.id)
         setPhotoId(detail.photos[0]?.id ?? null)
         setStatus('ready')
