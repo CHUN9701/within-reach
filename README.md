@@ -1,7 +1,18 @@
 # WITHIN REACH — 飯店可及性空間資訊平台
 
-無障礙空間**資訊參考平台**。目前處於 Phase 1 開發中，
-前端、API、資料庫三層都已可運作，但尚未上雲、尚未有飯店後台。
+無障礙空間**資訊參考平台**。目前處於 Phase 1 開發中。
+
+前端已部署（mock 資料）、Supabase 已建立且 schema 完整、API 顧客端端點可用。
+**尚未有飯店後台**，而後台是 Phase 1 的核心價值。
+
+| | |
+| --- | --- |
+| 展示站（mock 資料） | https://within-reach-phi.vercel.app |
+| 資料庫 | Supabase PostgreSQL 17.6（ap-northeast-2） |
+| 開發方式 | 三個 agent 並行，分工見 [`docs/AGENT_DIVISION.md`](docs/AGENT_DIVISION.md) |
+
+⚠️ 展示站上有數個已知問題**修正已寫好但尚未合併**，見文末
+[尚未處理的問題](#尚未處理的問題)。
 
 > repo 名稱 `taiwan-hotel-safety-check` 是早期命名，尚未更名。
 > 產品名已由「AI 空間安全實測」改為 **WITHIN REACH**——舊名的「實測」有過度
@@ -27,7 +38,7 @@ AI 照片初判 ──→ 飯店確認/補值 ──→ 顧客端信任分級呈
 | --- | --- | --- |
 | 0 | 技術決策（座標單位、型別對齊、文案定位） | ✅ 已定案 |
 | 1 | 前端三層信任架構（`source` × `status` 三重編碼） | ✅ 完成 |
-| 2 | 資料庫 schema + RLS + 顧客端 view | ⚠️ 本機 PostgreSQL 17.10 已完整驗證，**Supabase 尚未建立** |
+| 2 | 資料庫 schema + RLS + 顧客端 view | ✅ Supabase 已建立，9 張表 + 5 個 view，`users.id → auth.users` 外鍵已生效。級距數值未填 |
 | 3 | Express API（顧客端讀取端點 + tier 判定） | ✅ 顧客端端點完成；飯店後台端點與 `audit_log` 寫入未做 |
 | 4 | 前端接 API | ✅ 轉換層完成，預設仍走 mock（見下節） |
 | 5 | 飯店管理後台（上傳／填值／PDPA） | ❌ 未開始。**這是 Phase 1 的核心價值** |
@@ -44,7 +55,33 @@ AI 照片初判 ──→ 飯店確認/補值 ──→ 顧客端信任分級呈
 接上畫面**不等於**這一項完成。已寫好但未接線的安全網比沒有安全網更危險，
 因為沒人會再去檢查——這次就是這樣發生的。
 
-最近一次改動：前後端連動，補上 CORS 與四個後端缺陷。
+## 三條開發線
+
+三個 Claude agent 並行開發，以**檔案領域**切分，規則與事故紀錄見
+[`docs/AGENT_DIVISION.md`](docs/AGENT_DIVISION.md)。
+
+| 線 | 領域 | 已交付 |
+| --- | --- | --- |
+| **W1** | `api/**`、`db/**`、`README`、契約與分工文件 | API 契約、migration 份數修正、RLS 測試斷言化、資料庫工具鏈、Supabase 連線與現況盤點 |
+| **W2** | `src/admin/**`、`src/api/**`、`src/constants/copy.ts` | 顧客端六處措辭修正、`DISCLAIMER` 文案 key、Supabase 維運與 RLS 執行 |
+| **M** | `src/components/**`、`index.html`、`public/**`、`.github/**`、測試與部署 | `.gitattributes`、ESLint + Prettier、reduced-motion 修正、免責聲明接線 |
+
+### 資料庫工具鏈（`api/scripts/`）
+
+這台開發機沒有 psql、Docker 或 pgAdmin，改用 repo 既有的 `pg` 相依：
+
+| 腳本 | 用途 |
+| --- | --- |
+| `run-sql.mjs` | 取代 `psql -v ON_ERROR_STOP=1`。單一交易、錯誤即 ROLLBACK、接起 `RAISE NOTICE` |
+| `check-db.mjs` | schema 總覽與關鍵狀態檢查 |
+| `check-constraints.mjs` | 用 `pg_constraint` 列出外鍵（**不可用 `information_schema`**，見下） |
+| `check-users-alignment.mjs` | `public.users` 與 `auth.users` 的實際資料對齊 |
+| `probe-conn.mjs` / `diagnose-conn.mjs` | 連線失敗鑑別 |
+
+⚠️ **查跨 schema 的物件不要用 `information_schema`。** 它的 view 會依目前角色
+的權限過濾，被參照的表在 `auth` schema 時該列不會出現，查詢回報「沒有外鍵」——
+但外鍵其實存在。這個 false negative 曾讓人誤判 Stage 0 決策 #1 沒做、
+以為所有依身分的 RLS 全部失效。查目錄請用 `pg_catalog`。
 
 ## 系統組成
 
@@ -284,38 +321,86 @@ https://booking.example.com/checkout?hotelId=…&checkin=…&checkout=…
 | < 1280px | 右欄改為頁面下方橫向 snap 卡片列 |
 | < 1024px | 縮圖列改為中央照片下方橫向列 |
 
-## ⚠️ 已知缺口
+## 尚未處理的問題
 
-**安全**
+依嚴重程度排列。**「修正已寫好」不等於「已解決」**——修正躺在未合併的分支上時，
+線上的問題仍然存在。這一節刻意把兩者分開標示。
 
-- **API 的 `user_id` 由呼叫端傳入**，等於任何人都能宣稱自己是任何使用者。
-  只適用本機開發，上 Supabase 前必須改成從 `Authorization` header 取 JWT
-  驗簽並由 claims 取 `sub`（`api/src/db.ts` 結尾 TODO）。
-- RLS policy 與 `auth.uid()` 已在 Supabase 上實際執行過，`users.id` 與
-  `auth.users` 的關聯也已生效（依身分的 RLS 有在運作，不是永遠回 0 筆）。
-  **但驗證強度有限**：當時的 `rls_test.sql` 把預期寫在註解裡由人眼比對、
-  失敗分支只 `RAISE NOTICE`，多數失敗情況下不會讓腳本失敗——事後在裡面找到
-  一個寫錯三個月沒被發現的預期。腳本已改為斷言式，需以新版重跑才能宣告通過。
-- **Supabase Storage 尚未設定**，`storage_path` 還沒接上簽章網址。
+### 🔴 已公開在線上
 
-**資料**
+展示站 https://within-reach-phi.vercel.app 上四個問題疊加，且互相加成：
 
-- **法規門檻值是待查證的假設值**（企劃書 11.2 節）。
-  `regulation_standards.verified_by_legal` 目前 42 筆全為 `FALSE`。
-  核對完成前，顧客端不該顯示具體法規數值。
-- `regulation_standard_tiers` 的**級距實際數值尚未填**，第 3 份 migration
-  第 4 節仍是註解狀態。
-- `assessments` 缺 `created_at`，`updated_at` 不會自動更新，「上次更新時間」
-  還不可靠。
-- 商業欄位（房價、房型、標籤、評分、福利）schema 尚未涵蓋，API 模式下由轉換層
-  填預設值。
-- `storage_path` 尚未轉成可存取的 URL，API 模式下所有照片先用同一張佔位圖。
+| # | 問題 | 修正狀態 |
+| --- | --- | --- |
+| 1 | **完全沒有免責聲明** | 文案早就寫好，但**沒有元件 import 它**，整塊被 tree-shake 掉。實測線上 bundle 連「認證」二字都沒有 |
+| 2 | 顯示未經法務核對的法規門檻值 | ❌ 無修正。`verified_by_legal` 46 筆全 `FALSE` |
+| 3 | 可被搜尋引擎索引 | 修正已寫好，未合併（`robots.txt` 回 404、無 `X-Robots-Tag`） |
+| 4 | 五個過度宣稱措辭在線上 | 修正已寫好，未合併 |
 
-其餘待決事項（整館級分數歸屬、`audit_log` 擋刪除等）見
-[`db/migrations/README.md`](db/migrations/README.md)。
+第 4 項實測命中：`AI 空間安全實測`／`最安全`／`判定為安全`／`一鍵檢測`／`高低差檢測`。
 
-**品質基礎建設**
+**為什麼是加成而非並列**：一個沒有免責聲明的頁面，用「最安全」「判定為安全」
+的措辭，展示未經核對的法規數值，而且開放索引。
 
-目前 repo 沒有 CI、沒有 ESLint / Prettier、**沒有任何測試**，也沒有 a11y 自動
-檢測工具（axe）——最後一項對無障礙產品尤其該補。tier 交界值那個 bug 正是
-「有測試就會被抓到」的典型。
+第 1 項的成因值得記住：**已寫好但未接線的安全網，比沒有安全網更危險**，
+因為沒人會再去檢查。`copy.ts` 的 `DISCLAIMER` 從定義好的那天起就沒被顯示過，
+而全隊都以為那塊已經有了。
+
+### 🔴 判定門檻與法規標準不一致
+
+| 項目 | 前端（`src/data/hotels.ts`） | 資料庫標準 |
+| --- | --- | --- |
+| 門檻高度 | `max 2cm` | 客房門 ≤ 0.5cm、浴室門必須為 0 |
+| 扶手高度 | `65–75cm` | `65–70cm` |
+
+線上顯示「門檻 1.8cm ✓ 符合參考門檻」，依資料庫標準那是**不符合**。
+判定用的門檻與宣稱依據的標準不是同一組數字。切到 API 模式時會表現成
+「同一筆資料判定結果改變」。
+
+### 🟠 安全
+
+- **API 的 `user_id` 由呼叫端 body 傳入**，無任何驗證＝任何人可冒充任何使用者。
+  Supabase 的 JWKS 端點已就緒（ES256／EC），驗簽尚未實作。
+- **RLS 的「驗證通過」不可信**。原 `rls_test.sql` 把預期寫在註解裡由人眼比對、
+  失敗分支只 `RAISE NOTICE`，**多數失敗情況下不會讓腳本失敗**——裡面躺著一個
+  寫錯三個月沒被發現的預期。已改成 12 個斷言，**但尚未執行過**。
+  一份無法失敗的測試通過了，不構成驗證。
+
+### 🟡 資料
+
+| 項目 | 狀態 |
+| --- | --- |
+| `regulation_standards.verified_by_legal` | 46 筆全 `FALSE`，法務核對未做 |
+| `regulation_standard_tiers` 級距數值 | 未填 → tier 端點回 404、`POST /score` 回 500 |
+| `assessments.created_at` | 不存在；`updated_at` 不會自動更新 |
+| Supabase Storage | 未設定，`storage_path` 未接簽章網址 |
+| 商業欄位（房價／房型／標籤／評分） | schema 未涵蓋，轉換層填預設值 |
+| 整館級分數歸屬 | 需靠假 hotspot 才能存 |
+| `audit_log` 外鍵 | 未指定 `ON DELETE`，會擋住 `space_photos`／`hotspots` 的 CASCADE 刪除 |
+
+其餘待決事項見 [`db/migrations/README.md`](db/migrations/README.md)。
+
+### 🔵 流程
+
+- **`main` 停滯**：13 條分支有內容未合併，三個 agent 都在產出，但成果全部堆在
+  分支上，線上仍是舊的
+- **`.gitattributes` 必須最先合併**，否則 Windows／Mac 的換行差異會讓每個 PR
+  互相衝突
+- **有重複與過時分支待清理**，`docs/AGENT_DIVISION.md` 的「待清理」節有可還原的
+  保存指令
+- `m/salvage-db-work` **基於舊 `main`**，不可直接合併，需 cherry-pick
+
+### ⚪ 品質債
+
+測試、CI、ESLint／Prettier、axe 的修正都已寫好但未合併。
+`HotspotPopover` 有 `role="dialog"` 卻無焦點管理（進行中）。
+
+### 需要人類決策
+
+1. **級距數值怎麼切**——硬條件：最低組 `min_percent` 必須是 0、各組連續不留空隙
+2. **`score_percent` 由 AI 推估或人工評分**——決定顧客端能否顯示 `tier_label`
+3. **是否新增 `not_met` 狀態**——論點成立，但「不符合」是合格與否的判定，
+   牴觸企劃書 1.3 節。建議加但措辭避開「不符合」
+4. **是否加入平台審核層**——商業模式層級。平台審核後若出錯，責任可能從飯店
+   轉移到平台，與非認證定位直接衝突
+5. **判定門檻以哪一組為準**——資料庫標準（線上判定會變嚴）或前端現值（要改資料庫）
