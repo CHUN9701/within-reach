@@ -37,3 +37,6 @@ api/.env
 
 # 本機環境變數
 .env.local
+
+.vercel
+.env*

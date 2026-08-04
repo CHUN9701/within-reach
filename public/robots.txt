@@ -1,0 +1,11 @@
+# 暫時全面禁止索引。
+#
+# 理由不是技術而是法規：顧客端目前顯示的法規門檻值（門淨寬 80cm、門檻 2cm 等）
+# 尚未經法務或無障礙專業顧問核對，regulation_standards.verified_by_legal
+# 42 筆全為 FALSE（企劃書 11.2 節）。在核對完成前讓搜尋引擎索引，等於把未查證
+# 的法規數值以本平台名義公開散布。
+#
+# 解除方式：核對完成後刪除下面的 Disallow，並移除 vercel.json 的 X-Robots-Tag
+# 標頭 —— 兩處都要改，只改一處不會生效。
+User-agent: *
+Disallow: /
