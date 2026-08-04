@@ -41,17 +41,24 @@ export default function HotelCard({
             <h3 className="truncate text-[13px] font-medium text-ink-900">
               {hotel.name}
             </h3>
-            <span className="ml-auto shrink-0 text-[11px] font-light tabular-nums text-ink-600">
-              {hotel.priceLevel}
-            </span>
+            {hotel.priceLevel && (
+              <span className="ml-auto shrink-0 text-[11px] font-light tabular-nums text-ink-600">
+                {hotel.priceLevel}
+              </span>
+            )}
           </div>
 
           <div className="mt-0.5 flex items-center gap-2 text-[10px] font-light text-ink-600">
-            <span className="truncate">{hotel.region}</span>
-            <span className="inline-flex shrink-0 items-center gap-0.5 text-ink-700">
-              <Star className="h-2.5 w-2.5 fill-neutral-700" strokeWidth={0} />
-              {hotel.rating.toFixed(1)}
-            </span>
+            {/* 沒有行政區欄位時退回顯示地址，而不是留一片空白 */}
+            <span className="truncate">{hotel.region ?? hotel.address}</span>
+            {/* 評分缺值就整塊不渲染 —— 顯示 ★0.0 會被讀成「評分很差」，
+                那比空白更糟：它是一個看起來像事實的假數字 */}
+            {hotel.rating !== undefined && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 text-ink-700">
+                <Star className="h-2.5 w-2.5 fill-neutral-700" strokeWidth={0} />
+                {hotel.rating.toFixed(1)}
+              </span>
+            )}
           </div>
 
           <ul className="mt-1.5 flex flex-wrap gap-1">

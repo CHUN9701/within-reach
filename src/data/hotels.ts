@@ -46,30 +46,60 @@ export interface SpacePhoto {
   turningRadiusCm?: number // 迴轉半徑
 }
 
+/**
+ * 一間飯店。
+ *
+ * ## ⚠️ 為什麼多數欄位是選填
+ *
+ * 這些欄位在 mock 模式下都有值，但**資料庫沒有它們**。`hotels` 表只有
+ * id / name / address / lat / lng / contact_email / pdpa_consent / created_at；
+ * 房價、房型、評分、標籤、福利、設施屬於商業欄位，schema 尚未涵蓋
+ * （API_CONTRACT 待決事項第 5 項）。
+ *
+ * 若宣告為必填，轉換層就只能捏值來滿足型別 —— 顧客會看到 `★0.0`、`NT$ 0`
+ * 這類看起來像事實的數字。那與憲章原則 I（不宣稱）與整個產品「誠實標示每筆
+ * 資料來源」的主張直接衝突。
+ *
+ * **所以：沒有的資料就是 undefined，由元件負責缺值時不渲染那一塊。**
+ * 型別上的選填不是寬鬆，而是強迫每個顯示點都處理「這裡可能沒有資料」。
+ */
 export interface Hotel {
   id: string
   name: string
-  region: string
   address: string
+  /** 行政區。資料庫只有完整地址，API 模式下為 undefined */
+  region?: string
   tags: A11yTag[]
-  roomName: string
-  price: number
+  roomName?: string
+  price?: number
   /** 價位級距，右欄卡片用 */
-  priceLevel: '$' | '$$' | '$$$'
-  rating: number
-  description: string
+  priceLevel?: '$' | '$$' | '$$$'
+  rating?: number
+  description?: string
   facilities: FacilityId[]
   /**
-   * 資訊提供起始年月，例：2025.03。
-   * TODO 資料庫沒有對應欄位，且原本語意是「認證起始」。留存與否待決
-   * （企劃書 1.1 節：系統不對外宣稱提供認證）。
+   * 資訊收錄起始年月，例：2025.03。
+   *
+   * ⚠️ **欄位名待改名**：`certifiedSince`（認證起始）暗示本平台提供認證，
+   * 違反憲章原則 I。建議改為 `listedSince`（收錄起始）——不刪除，因為 API
+   * 模式可由 `hotels.created_at` 對應得上「資訊從何時開始被收錄」。
+   *
+   * 沒有在這個 PR 一起改的原因：`src/api/client.ts:293` 會寫入這個欄位，
+   * 而那是 W2 的領域。單方面改名會讓 main 的 `tsc` 失敗，所以改名需要跨領域
+   * 協調（同一個合併視窗內一起改）。已回報 W1。
    */
-  certifiedSince: string
+  certifiedSince?: string
   perks: string[] // 官網直訂福利
-  bookingBaseUrl: string
+  bookingBaseUrl?: string
   photos: SpacePhoto[]
-  /** 右欄地圖上的座標（百分比，0-100） */
-  mapPoint: { x: number; y: number }
+  /**
+   * 右欄地圖上的座標（百分比，0-100）。
+   *
+   * ⚠️ 這是 mock 的假座標。資料庫有真實的 `lat` / `lng`，但 CityMap 畫的是
+   * 程序生成的示意路網、不是真實地圖，兩者無法直接對應 —— 要接真座標得先
+   * 決定投影方式。缺值時不畫該點，不要退回畫面中心（十間飯店會疊成一點）。
+   */
+  mapPoint?: { x: number; y: number }
 }
 
 /* ------------------------------------------------------------------ *
