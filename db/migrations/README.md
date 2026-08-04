@@ -4,7 +4,7 @@
 
 ## 執行狀態
 
-四份檔案已在 **PostgreSQL 17.10** 上依序完整跑過，全部零錯誤
+五份檔案已在 **PostgreSQL 17.10** 上依序完整跑過，全部零錯誤
 （`psql -v ON_ERROR_STOP=1`）。驗證結果：
 
 | 檢查項目 | 結果 |
@@ -44,10 +44,22 @@
 | 1 | `regulation_standards_schema_and_seed.sql` | 建 `regulation_standards` 法規門檻主表 + 42 筆 seed data。自我完備，不依賴基礎表 |
 | 2 | `migration_feature_type_to_fk.sql` | 建 `feature_catalog`，補 3 筆規範列，`hotspots.feature_type` 由 CHECK 改為外鍵 |
 | 3 | `migration_add_accessibility_friendliness_score.sql` | 建 `regulation_standard_tiers` 級距表，新增整體評分項目，`assessments` 加 `score_percent` / `regulation_tier_id`，建 `assessment_results_with_tier` view |
+| 4 | `rls_and_public_views.sql` | 六張表啟用 RLS、`REVOKE` anon/authenticated 對底層表的權限、建立 `public_hotels` / `public_space_photos` / `public_hotspots` / `public_assessments` 四個欄位受限 view |
+
+本機開發另需依序執行 `db/local/` 的兩份（不屬於正式環境）：
+
+| # | 檔案 | 內容 |
+| --- | --- | --- |
+| — | `local/auth_stub.sql` | `auth.users` 與 `auth.uid()` 的替代實作（約 20 行）。純 PostgreSQL 沒有 Supabase 的 `auth` schema，少了這份第 4 份會失敗 |
+| — | `local/seed_dev.sql` | 開發用資料 |
 
 第 0 份必須最先跑：第 2 份要 `ALTER TABLE hotspots`、第 3 份要
 `ALTER TABLE assessments`，兩張表都由第 0 份建立。第 1 份自我完備，
 順序上放第 0 份之後只是為了讓第 2 份能接著跑。
+
+第 4 份必須**最後**跑：它 `REVOKE` 掉底層表的權限並建立 view，而 view 的
+欄位清單依賴前面三份把欄位都加齊。先跑會少掉 `score_percent` 等欄位，
+而且 Postgres 建立 view 時就把欄位清單凍結，之後不會自動補上。
 
 `base_schema.sql` 的建表順序與企劃書 3.1 節不同：企劃書是照概念重要性
 排的，`space_photos.uploaded_by` 參照 `users(id)` 但 `users` 寫在後面，
