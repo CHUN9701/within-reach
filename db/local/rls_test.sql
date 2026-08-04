@@ -35,7 +35,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
-\echo '===== 建立測試資料 ====='
+DO $$ BEGIN RAISE NOTICE '===== 建立測試資料 ====='; END $$;
 
 -- 兩間飯店：A 已同意公開，B 未同意
 INSERT INTO hotels (id, name, address, pdpa_consent) VALUES
@@ -67,22 +67,22 @@ INSERT INTO assessments (id, hotspot_id, source, confirmed_value, confirmed_by, 
   ('b3b3b3b3-0000-0000-0000-000000000001', 'b2b2b2b2-0000-0000-0000-000000000001', 'ai_detected', NULL, NULL, 'pending_review', 80);
 
 
-\echo ''
-\echo '===== 測試 1：view 的欄位隔離（結構檢查，與身分無關）====='
-\echo '預期 public_hotspots 不含 ai_confidence 與 ai_estimated_value：'
+DO $$ BEGIN RAISE NOTICE ''; END $$;
+DO $$ BEGIN RAISE NOTICE '===== 測試 1：view 的欄位隔離（結構檢查，與身分無關）====='; END $$;
+DO $$ BEGIN RAISE NOTICE '預期 public_hotspots 不含 ai_confidence 與 ai_estimated_value：'; END $$;
 SELECT
   bool_or(column_name = 'ai_estimated_value') AS 有ai估算值,
   bool_or(column_name = 'ai_confidence')      AS 有ai信心值,
   bool_or(column_name = 'ai_detected')        AS 有ai偵測旗標
 FROM information_schema.columns WHERE table_name = 'public_hotspots';
 
-\echo '預期 public_assessments 不含 confirmed_by，但含 source：'
+DO $$ BEGIN RAISE NOTICE '預期 public_assessments 不含 confirmed_by，但含 source：'; END $$;
 SELECT
   bool_or(column_name = 'confirmed_by') AS 有確認人,
   bool_or(column_name = 'source')       AS 有資料來源
 FROM information_schema.columns WHERE table_name = 'public_assessments';
 
-\echo '預期 public_hotels 不含 contact_email 與 pdpa_consent：'
+DO $$ BEGIN RAISE NOTICE '預期 public_hotels 不含 contact_email 與 pdpa_consent：'; END $$;
 SELECT
   bool_or(column_name = 'contact_email') AS 有聯絡信箱,
   bool_or(column_name = 'pdpa_consent')  AS 有pdpa狀態
@@ -120,20 +120,20 @@ BEGIN
 END $$;
 
 
-\echo ''
-\echo '===== 測試 2：anon（未登入顧客）====='
+DO $$ BEGIN RAISE NOTICE ''; END $$;
+DO $$ BEGIN RAISE NOTICE '===== 測試 2：anon（未登入顧客）====='; END $$;
 SET ROLE anon;
 RESET request.jwt.claim.sub;
 
-\echo '可見的飯店（預期只有「已同意飯店 A」1 筆）：'
+DO $$ BEGIN RAISE NOTICE '可見的飯店（預期只有「已同意飯店 A」1 筆）：'; END $$;
 SELECT name FROM public_hotels ORDER BY name;
 SELECT pg_temp.expect_count(count(*), 1, 'anon 可見飯店') FROM public_hotels;
 
-\echo '可見的照片（預期只有 A 的 1 筆）：'
+DO $$ BEGIN RAISE NOTICE '可見的照片（預期只有 A 的 1 筆）：'; END $$;
 SELECT storage_path FROM public_space_photos ORDER BY storage_path;
 SELECT pg_temp.expect_count(count(*), 1, 'anon 可見照片') FROM public_space_photos;
 
-\echo '可見的評估（預期只有 A 的 1 筆）：'
+DO $$ BEGIN RAISE NOTICE '可見的評估（預期只有 A 的 1 筆）：'; END $$;
 SELECT source, status FROM public_assessments;
 SELECT pg_temp.expect_count(count(*), 1, 'anon 可見評估') FROM public_assessments;
 
@@ -144,7 +144,7 @@ SELECT pg_temp.expect_count(count(*), 1, 'anon 可見評估') FROM public_assess
 -- plpgsql 的 EXCEPTION 子句會開一個隱含 subtransaction，錯誤只回捲到區塊起點；
 -- 若直接在交易中執行預期會失敗的裸 SQL，交易會進入 aborted 狀態，之後每一句
 -- 都回 25P02，真正的錯誤碼就驗不到了。
-\echo '直接讀底層 hotspots 表（預期 permission denied）：'
+DO $$ BEGIN RAISE NOTICE '直接讀底層 hotspots 表（預期 permission denied）：'; END $$;
 DO $$
 BEGIN
   PERFORM 1 FROM hotspots LIMIT 1;
@@ -153,7 +153,7 @@ EXCEPTION WHEN insufficient_privilege THEN
   RAISE NOTICE '✓ anon 讀不到 hotspots 底層表（permission denied）';
 END $$;
 
-\echo '直接讀 assessment_results_with_tier（後端用 view，預期 denied）：'
+DO $$ BEGIN RAISE NOTICE '直接讀 assessment_results_with_tier（後端用 view，預期 denied）：'; END $$;
 DO $$
 BEGIN
   PERFORM 1 FROM assessment_results_with_tier LIMIT 1;
@@ -165,29 +165,29 @@ END $$;
 RESET ROLE;
 
 
-\echo ''
-\echo '===== 測試 3：hotel_admin A（自己飯店已同意公開）====='
+DO $$ BEGIN RAISE NOTICE ''; END $$;
+DO $$ BEGIN RAISE NOTICE '===== 測試 3：hotel_admin A（自己飯店已同意公開）====='; END $$;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
-\echo 'auth.uid() 與角色解析：'
+DO $$ BEGIN RAISE NOTICE 'auth.uid() 與角色解析：'; END $$;
 SELECT auth.uid() AS uid, public.current_user_role() AS 角色, public.current_user_hotel_id() AS 所屬飯店;
 
 -- A 的飯店 pdpa_consent = TRUE，所以 select_public 與 select_own 命中的都是
 -- 同一張 a/1.jpg；B 的照片既非公開也非自己的，看不到。合計 1 張。
-\echo '可見的照片（預期只有自己飯店 A 的 a/1.jpg，1 筆）：'
+DO $$ BEGIN RAISE NOTICE '可見的照片（預期只有自己飯店 A 的 a/1.jpg，1 筆）：'; END $$;
 SELECT storage_path FROM space_photos ORDER BY storage_path;
 SELECT pg_temp.expect_count(count(*), 1, 'admin A 可見照片') FROM space_photos;
 
-\echo 'users 表可見列數（預期 1，只有自己）：'
+DO $$ BEGIN RAISE NOTICE 'users 表可見列數（預期 1，只有自己）：'; END $$;
 SELECT count(*) AS 可見使用者數 FROM users;
 SELECT pg_temp.expect_count(count(*), 1, 'admin A 可見使用者') FROM users;
 
 RESET ROLE;
 
 
-\echo ''
-\echo '===== 測試 4：hotel_admin B（自己飯店未同意公開）====='
+DO $$ BEGIN RAISE NOTICE ''; END $$;
+DO $$ BEGIN RAISE NOTICE '===== 測試 4：hotel_admin B（自己飯店未同意公開）====='; END $$;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 
@@ -204,46 +204,46 @@ SET request.jwt.claim.sub = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 -- 這是**正確行為**，不是漏洞：A 的資料本來就對所有人公開，B 的管理員身分
 -- 不會讓他看得更少。要限制成「只看自己的」得加 RESTRICTIVE policy 或 TO 子句，
 -- 但那會讓飯店端看不到公開資料，並非需求。
-\echo '可見的飯店（預期 2 筆：自己的 B ＋ 已公開的 A）：'
+DO $$ BEGIN RAISE NOTICE '可見的飯店（預期 2 筆：自己的 B ＋ 已公開的 A）：'; END $$;
 SELECT name FROM hotels ORDER BY name;
 SELECT pg_temp.expect_count(count(*), 2, 'admin B 可見飯店') FROM hotels;
 
-\echo '可見的照片（預期 2 筆：自己的 b/1.jpg ＋ 已公開的 a/1.jpg）：'
+DO $$ BEGIN RAISE NOTICE '可見的照片（預期 2 筆：自己的 b/1.jpg ＋ 已公開的 a/1.jpg）：'; END $$;
 SELECT storage_path FROM space_photos ORDER BY storage_path;
 SELECT pg_temp.expect_count(count(*), 2, 'admin B 可見照片') FROM space_photos;
 
 RESET ROLE;
 
 
-\echo ''
-\echo '===== 測試 5：internal_ops（全域讀取）====='
+DO $$ BEGIN RAISE NOTICE ''; END $$;
+DO $$ BEGIN RAISE NOTICE '===== 測試 5：internal_ops（全域讀取）====='; END $$;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 
-\echo '可見的飯店（預期 2 筆，含未同意公開的）：'
+DO $$ BEGIN RAISE NOTICE '可見的飯店（預期 2 筆，含未同意公開的）：'; END $$;
 SELECT name FROM hotels ORDER BY name;
 SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見飯店') FROM hotels;
 
-\echo '可見的照片（預期 2 筆）：'
+DO $$ BEGIN RAISE NOTICE '可見的照片（預期 2 筆）：'; END $$;
 SELECT count(*) AS 可見照片數 FROM space_photos;
 SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見照片') FROM space_photos;
 
-\echo '可見的熱點（預期 2 筆）：'
+DO $$ BEGIN RAISE NOTICE '可見的熱點（預期 2 筆）：'; END $$;
 SELECT count(*) AS 可見熱點數 FROM hotspots;
 SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見熱點') FROM hotspots;
 
 RESET ROLE;
 
 
-\echo ''
-\echo '===== 測試 6：跨飯店寫入應被拒 ====='
+DO $$ BEGIN RAISE NOTICE ''; END $$;
+DO $$ BEGIN RAISE NOTICE '===== 測試 6：跨飯店寫入應被拒 ====='; END $$;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 
 -- 這一組是整份腳本裡後果最嚴重的兩項：跨飯店寫入若真的成功，等於任何一家
 -- 飯店都能竄改同業的無障礙資料。原本兩項都不會讓腳本失敗——UPDATE 只是印出
 -- 列數由人眼看，INSERT 成功時只 RAISE NOTICE。改為斷言。
-\echo 'A 的管理員嘗試修改 B 飯店的評估值（預期影響 0 列）：'
+DO $$ BEGIN RAISE NOTICE 'A 的管理員嘗試修改 B 飯店的評估值（預期影響 0 列）：'; END $$;
 WITH upd AS (
   UPDATE assessments SET confirmed_value = 999
   WHERE id = 'b3b3b3b3-0000-0000-0000-000000000001'
@@ -255,7 +255,7 @@ SELECT pg_temp.expect_count(count(*), 0, '跨飯店 UPDATE 被擋下（影響列
 -- UPDATE 被 RLS 擋下時不會報錯，只是符合 USING 的列數為 0，靜默影響 0 列；
 -- INSERT 被 WITH CHECK 擋下時會拋 42501（insufficient_privilege）。
 -- 兩種都要驗，只驗其中一種會漏掉另一半。
-\echo 'A 的管理員嘗試上傳照片到 B 飯店（預期 policy violation）：'
+DO $$ BEGIN RAISE NOTICE 'A 的管理員嘗試上傳照片到 B 飯店（預期 policy violation）：'; END $$;
 DO $$
 BEGIN
   INSERT INTO space_photos (hotel_id, space_type, storage_path)
@@ -268,5 +268,5 @@ END $$;
 RESET ROLE;
 
 ROLLBACK;
-\echo ''
-\echo '（已 rollback，測試資料未留存）'
+DO $$ BEGIN RAISE NOTICE ''; END $$;
+DO $$ BEGIN RAISE NOTICE '（已 rollback，測試資料未留存）'; END $$;
