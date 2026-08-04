@@ -1,63 +1,122 @@
 # 多機／多 agent 分工
 
-三個 Claude agent 同時開發：**Windows ×2、Mac ×1**。
+三個 Claude agent 同時開發：**W1 / W2（Windows）、M（Mac）**。
 
 分工以「**檔案領域**」切，不以功能切 —— 衝突不是來自同時工作，而是同時碰同一個
-檔案。每個 agent 有專屬目錄，互不重疊。
+檔案。**每個路徑都必須有且只有一個主人**，沒有「共同負責」這種欄位。
 
 ---
 
-## ⛔ 第一條規則：一個 agent 一個工作目錄
+## ⛔ 規則 1：一個 agent 一個工作目錄
 
 **同一台機器上的兩個 agent 絕對不可共用同一個資料夾。**
 
-這不是理論問題，已經發生過一次：兩個 agent 共用 `taiwan-hotel-safety-check/`，
-A 建了分支切過去、B 切回自己的分支、A 的 `git commit` 就落在 B 的分支上，
-而且因為 `git commit` 提交的是**整個暫存區**，把 B 還沒寫 commit message 的
-`copy.ts` 一起掃進來蓋上 A 的訊息。
-
-Git 的分支與暫存區是**工作目錄的狀態**，不是 process 的狀態，沒有任何機制
-能隔離同一目錄下的兩個使用者。
-
-### 用 git worktree 隔離
-
-比第二份 clone 好：共用同一份 `.git`（省空間、分支與物件全部共通），但各自
-有獨立的工作目錄、獨立的 HEAD。
+這不是理論，已經發生兩次事故（見文末事故紀錄）。Git 的分支與暫存區是
+**工作目錄的狀態**，不是 process 的狀態，沒有任何機制能隔離同一目錄下的
+兩個使用者。
 
 ```bash
-# 從主 clone 執行，為第二個 agent 開一個工作目錄
+# 從主 clone 執行，為第二個 agent 開獨立工作目錄
 git worktree add ../thsc-agent2 -b <分支名> main
-
-# 查看目前所有工作目錄
-git worktree list
-
-# 該分支收工後移除
-git worktree remove ../thsc-agent2
+git worktree list                    # 查看目前所有工作目錄
+git worktree remove ../thsc-agent2   # 該分支收工後移除
 ```
 
 同一條分支不能同時被兩個 worktree 簽出 —— 這正是我們要的保護。
+
+## ⛔ 規則 2：分支名一律加 agent 前綴
+
+已經發生過兩個 agent 各自建了同名的 `chore/vercel-config`。
+
+| Agent | 前綴 | 例 |
+| --- | --- | --- |
+| W1 | `w1/` | `w1/admin-endpoints` |
+| W2 | `w2/` | `w2/photo-upload` |
+| M | `m/` | `m/eslint-prettier` |
+
+型別（`feat` / `fix` / `chore` / `docs`）接在前綴後：`w2/feat-photo-upload`。
+
+## ⛔ 規則 3：`git commit` 會提交整個暫存區
+
+即使 `git add` 只指定了自己的檔案，`git commit` 提交的是**整個 index**。
+別人先 `add` 進去、還沒 commit 的東西會被你一起提交並蓋上你的訊息。
+
+遵守規則 1 就不會遇到。萬一發生：`git reset --soft HEAD~1` 退回重來，
+內容不會遺失。
+
+---
+
+## 檔案領域表（完整，無未指派路徑）
+
+**表上沒列到的新路徑 = 建立者所有**，並在同一個 PR 補進本表。
+
+| 路徑 | 主人 | 說明 |
+| --- | --- | --- |
+| `api/**` | **W1** | 含 `api/README.md` |
+| `db/**` | **W1** | 含 `db/migrations/README.md`。**已跑過的 migration 不可修改**，只能新增檔案 |
+| `docs/API_CONTRACT.md` | **W1** | 契約由實作者維護 |
+| `src/admin/**` | **W2** | 後台前端，新目錄 |
+| `src/api/admin.ts` | **W2** | 後台的 API 呼叫，新檔 |
+| `src/api/client.ts` | **W2** | 顧客端轉換層。W1 改動 API 形狀時開 issue 請 W2 改，不要直接動 |
+| `src/constants/copy.ts` | **W2** | 見下方「共用檔的例外」 |
+| `src/components/**` | **M** | 顧客端元件 |
+| `src/index.css` | **M** | 色彩 token 與視覺 |
+| `src/App.tsx`、`src/main.tsx`、`src/hooks/**` | **M** | 顧客端組裝與狀態 |
+| `src/data/hotels.ts` | **M** | mock 資料 |
+| `src/constants/assessment.ts` | **M** | `SOURCE_DISPLAY_STYLE` / `STATUS_DISPLAY`，全站唯一來源 |
+| `src/lib/**` | **M** | |
+| `index.html`、`public/**` | **M** | 含 `robots.txt`。⚠️ `<title>` 與 `<meta description>` 屬**面向顧客文案**，改動受措辭規則約束 |
+| `.github/**`、`tests/**`、根目錄工具設定（eslint / prettier / vitest / `.gitattributes`） | **M** | 品質基建 |
+| `vercel.json`、`docs/DEPLOY_CHECKLIST.md` | **M** | 部署設定與驗收步驟 |
+| `docs/AGENT_DIVISION.md`、`docs/PHASE1_開發順序.md` | **W1** | 由主導分配者維護 |
+| `README.md` | **W1** | 對外門面，變更頻繁且所有人都會讀，集中一人維護 |
+| `package.json`、`package-lock.json` | **共用** | 見下 |
+
+### 共用檔的例外處理
+
+**`package.json` / `package-lock.json`** —— 三方都可能加相依套件。規則：
+改動前先 `git pull --rebase origin main`、**單獨一個 commit**、當天內推上去。
+lock 檔衝突不要手動解，刪掉重跑 `npm install`。
+
+**`src/constants/copy.ts`** —— 這個檔同時裝顧客端與後台文案，是實際上最容易撞的
+檔案。主人是 W2，但**顧客端文案的措辭審查權在 W1**（見措辭規則）。M 要改顧客端
+文字時開 issue 給 W2，不要直接動。
+
+長期解法：拆成 `copy.customer.ts` 與 `copy.admin.ts`，由 W2 在做後台時順手拆。
+
+---
+
+## 措辭規則（跨領域，所有人適用）
+
+面向顧客的文字**不得使用**「認證」「認證通過」「合格」「檢測」「實測」
+「安全」「最…」等具宣稱意涵的措辭（企劃書 1.1、1.2、1.3 節）。
+
+適用範圍不只 `copy.ts`：`index.html` 的 `<title>`、`aria-label`、
+`alt`、按鈕文字、錯誤訊息、meta description、**部署網址與專案名稱**都算。
+
+例外：免責聲明中「非官方無障礙認證」這類**否定式**用法是正確的。
+
+改動任何面向顧客的字串，PR 標題加 `[COPY]`，W1 會看。
 
 ---
 
 ## 平台限制
 
-**本機 PostgreSQL 只在其中一台上。** 需要資料庫的工作必須留在有 DB 的機器，
-或等 Supabase 建好之後兩台共用雲端資料庫。
+**本機 PostgreSQL 只在其中一台。** 需要資料庫的工作綁在有 DB 的機器，或等
+Supabase 建好後兩台共用雲端資料庫。
 
-Mac 這條線刻意設計成**完全不需要資料庫**：不設 `VITE_USE_API` 就是 mock 模式，
-`npm install && npm run dev` 就能開工。
+M 這條線刻意設計成**完全不需要資料庫**：不設 `VITE_USE_API` 就是 mock 模式。
 
 ---
 
 ## Step 0 — 開工前必做（序列執行，不可並行）
 
-這幾件事會動到全域，必須先完成、其他 agent 再從新的 `main` 開分支：
-
-| # | 事項 | 原因 |
-| --- | --- | --- |
-| 1 | 合併 README 更新 PR | 三個 agent 都讀 README 當共同認知，先統一 |
-| 2 | 合併 `<title>` 措辭修正 | 部署前必修 |
-| 3 | **新增 `.gitattributes`** | 見下 |
+| # | 事項 | 主人 | 狀態 |
+| --- | --- | --- | --- |
+| 1 | 合併 README 更新 | W1 | ✅ PR #18 |
+| 2 | 合併 `<title>` 措辭修正 | W1 | ✅ PR #19 |
+| 3 | **`.gitattributes`** | M | ❌ 未做 |
+| 4 | 清掉重複／過時分支 | W1 | ❌ 見「待清理」 |
 
 ### ⚠️ `.gitattributes` 為什麼是第一優先
 
@@ -71,114 +130,150 @@ Windows 的 Git 預設 `core.autocrlf=true`（提交時轉 CRLF），Mac 是 LF�
 *.svg text eol=lf
 ```
 
-這個 PR 會 touch 大量檔案，**必須單獨一個 PR 並先合併**，其他分支再 rebase 上去。
-順序錯了會很痛。
+這個 PR 會 touch 大量檔案，**必須單獨一個 PR 並先合併**，其他分支再 rebase。
 
 ---
 
 ## 三條工作線
 
-### 🪟 Agent W1 — 後端與資料庫
+### 🪟 W1 — 後端與資料庫（兼主導分配）
 
-**專屬領域：`api/**`、`db/**`**
-
-| 優先 | 任務 | 備註 |
+| 優先 | 任務 | 狀態 |
 | --- | --- | --- |
-| 1 | `docs/API_CONTRACT.md`（端點、request/response 形狀、錯誤碼） | **阻塞 W2**，最先做 |
-| 2 | Stage 5 後台端點：`GET /api/admin/hotels/:id/pending`、`PATCH /api/admin/assessments/:id` | 企劃書 5.1 節 |
-| 3 | `audit_log` 寫入 | 企劃書 3.2.3 節，爭議追溯 |
-| 4 | **JWT 驗證取代 `user_id` 由呼叫端傳入** | 上線前硬阻塞，安全性最高優先 |
-| 5 | migration：`assessments` 補 `created_at` + `updated_at` trigger | DDL 已寫在 `base_schema.sql` 第 5 節註解 |
-| 6 | 修 `db/migrations/README.md`「四份 vs 五份」不一致 | 順手 |
+| 1 | `docs/API_CONTRACT.md` | ✅ 已交付，解除 W2 阻塞 |
+| 2 | 修 `db/migrations/README.md` 缺漏第 5 份 | ✅ |
+| 3 | Stage 5 後台端點 | ⛔ 卡資料庫 |
+| 4 | `audit_log` 寫入 | ⛔ 卡資料庫 |
+| 5 | **JWT 驗證取代 `user_id` 由呼叫端傳入** | ⛔ 卡 Supabase。上線前硬阻塞 |
+| 6 | migration：`assessments` 補 `created_at` + trigger | ⛔ 卡資料庫 |
 
-需要能立刻對資料庫跑 `psql -v ON_ERROR_STOP=1` 驗證，因此綁在有 DB 的機器。
+### 🪟 W2 — 飯店管理後台前端
 
-### 🪟 Agent W2 — 飯店管理後台前端
-
-**專屬領域：`src/admin/**`（新目錄）、`src/api/admin.ts`（新檔）、`src/constants/copy.ts`**
-
-| 優先 | 任務 | 備註 |
+| 優先 | 任務 | 依賴 |
 | --- | --- | --- |
-| 1 | 後台路由與版面骨架 | 不依賴 API，可立刻開工 |
-| 2 | 照片上傳（拖曳 + 空間類型分類） | **記得帶 `has_reference_object`** —— Phase 1 用不到，但不趁上傳時收就永遠補不回來（企劃書 3.2.4 節） |
-| 3 | 待填值清單 + 逐項填值表單 | 寫入後 `source` 轉 `hotel_confirmed` |
-| 4 | 儀表板（未確認數量、上次更新時間） | 依賴 W1 的 `created_at` migration |
+| 1 | 後台路由與版面骨架 | 無，可立刻開工 |
+| 2 | 照片上傳（拖曳 + 空間類型分類） | **必帶 `has_reference_object`** —— 不趁上傳時收就永遠補不回來（企劃書 3.2.4 節） |
+| 3 | 待填值清單 + 逐項填值表單 | 照 `API_CONTRACT.md` 第 3 節寫 mock adapter |
+| 4 | 儀表板 | W1 的 `created_at` migration。⚠️ `last_updated_at` 目前可能是 `null` |
 | 5 | PDPA 同意流程 | **不可預設勾選** |
-
-**關鍵約束**：不要改 `src/api/client.ts`（顧客端專用，W1 可能會動），後台的 API
-呼叫一律放新檔 `src/api/admin.ts`。
 
 這條線是 **Phase 1 的核心價值** —— 完整的「上傳照片 → 填值 → 顧客端看到已確認
 資料」閉環。三條線裡最重要。
 
-### 🍎 Agent M（Mac）— 品質基建與顧客端打磨
-
-**專屬領域：`.github/**`、根目錄設定檔、`tests/**`、`src/components/**`、`src/index.css`、`docs/**`**
+### 🍎 M — 品質基建、顧客端與部署
 
 **完全不需要資料庫**，這是刻意的安排。
 
-| 優先 | 任務 | 為什麼可以獨立進行 |
+| 優先 | 任務 | 為什麼可獨立進行 |
 | --- | --- | --- |
-| 1 | **`.gitattributes`**（Step 0 #3） | 全域設定，先做先合併 |
-| 2 | ESLint + Prettier | repo 目前完全沒有，成本低，越晚做越痛 |
-| 3 | Vitest + **tier 交界值測試** | 純函式測試，不碰 DB、不碰網路 |
+| 1 | **`.gitattributes`** | 全域設定，先做先合併 |
+| 2 | ESLint + Prettier | repo 目前完全沒有 |
+| 3 | Vitest + **tier 交界值測試** | 純函式，不碰 DB／網路 |
 | 4 | GitHub Actions CI：typecheck + build + lint + test | repo 目前沒有 `.github/` |
-| 5 | axe / a11y 自動檢測 | 這是無障礙產品卻沒有任何 a11y 工具 |
+| 5 | axe / a11y 自動檢測 | 這是無障礙產品卻沒有 a11y 工具 |
 | 6 | 顧客端 loading / error 狀態打磨 | mock 模式即可重現 |
+| 7 | 依 `DEPLOY_CHECKLIST.md` 執行部署與驗收 | 前端 mock 模式自足 |
 
 #### 為什麼 tier 交界值測試值得優先
 
 級距查詢只比對 `min_percent` 並取 `tier_order` 最高組，不能用 `BETWEEN` ——
-級距連續時交界值會同時命中兩組並取到較低那組，**60 分會被判成「部分符合」
-而非「符合」**。
+級距連續時交界值會同時命中兩組並取到較低那組。
 
-| 分數 | 現行查詢 | 原本的 `BETWEEN` 寫法 |
+| 分數 | 現行查詢 | `BETWEEN` 寫法 |
 | --- | --- | --- |
 | 30 | 部分符合 | 不符合 ❌ |
 | 60 | 符合 | 部分符合 ❌ |
 
-這正是「有測試就會被抓到」的典型。對照表見
+「有測試就會被抓到」的典型。對照表見
 `db/migrations/migration_add_accessibility_friendliness_score.sql` 第 5 節。
 
-#### Mac 開工指令
+#### M 開工指令
 
 ```bash
-git clone <repo> && cd taiwan-hotel-safety-check
-npm install
+git clone https://github.com/CHUN9701/within-reach.git
+cd within-reach && npm install
 npm run dev          # http://localhost:5173，mock 模式
 npx tsc --noEmit     # 目前零錯誤，請保持
 ```
 
-**不要建立 `.env.local`** —— 一旦設了 `VITE_USE_API=true`，畫面會變成
-「無法載入資料」，因為 API 還沒部署。
+**不要建立 `.env.local`** —— 設了 `VITE_USE_API=true` 畫面會變成「無法載入資料」，
+因為 API 還沒部署。
 
 ---
 
-## 衝突熱點與規則
+## 流程
 
-| 檔案 | 規則 |
-| --- | --- |
-| `src/constants/copy.ts` | **只有 W2 可改**。要加文案的人開 issue 請 W2 代加 |
-| `src/api/client.ts` | 顧客端專用，W2 不碰 |
-| `package.json` | M 會加 devDeps、W2 可能加 router → 改動前先 `git pull --rebase`，且單獨 commit |
-| `README.md` | 有 PR 待合併時誰都不要改 |
-| `db/migrations/*.sql` | **已跑過的 migration 不可修改**，只能新增檔案 |
-| `vercel.json` / `docs/DEPLOY_CHECKLIST.md` | 部署設定，改動前先在群組講一聲 |
+### 日常
 
-## 共通流程
-
-- 一人一分支，命名 `feat/` `fix/` `chore/` `docs/`
+- 一人一分支，帶 agent 前綴
 - 開工前 `git pull --rebase origin main`
 - PR 小而頻繁，一天至少推一次，不要養長命分支
 - 保留 branch + PR 當變更紀錄（`docs/PHASE1_開發順序.md` 已訂）
 
+### 卡住時（重要）
+
+Agent 不能自己決定產品與法規問題。卡住時：
+
+1. **不要猜著做下去** —— 尤其涉及法規數值、措辭、資料模型
+2. 把待決事項寫進相關文件的「尚未定案」區
+3. 改做同一條線上不需要該決策的項目
+4. 三條線都卡住才回報等待
+
+### merge 權責
+
+**只有人類按 merge。** Agent 只負責推分支並提供 PR 連結，不自行合併，也不
+push 到 `main`。
+
+合併順序有依賴時，在 PR 內文寫明「需先合併 #N」。
+
 ---
 
-## 待你拍板（會擋住 W1）
+## 待清理（W1 負責，需人類執行刪除）
+
+| 分支 | 問題 | 處置 |
+| --- | --- | --- |
+| `chore/vercel-config` (`7a8ce0c`) | 與 `chore/vercel-and-agent-docs` 的四個檔案**位元組完全相同**，是規則 1 事故的產物 | 刪除 |
+| `feat/colour-photos-and-rename` (`6a54c46`) | 遠古分支，樹裡沒有 `api/`、`db/`、`docs/`、`src/api/`。三個 commit 的成果 `main` 已具備 | 存 tag 後刪除 |
+
+```bash
+# 先保存再刪，隨時可還原
+git tag archive/colour-photos-and-rename 6a54c46
+git tag archive/duplicate-vercel-config 7a8ce0c
+git push origin archive/colour-photos-and-rename archive/duplicate-vercel-config
+git push origin --delete feat/colour-photos-and-rename chore/vercel-config
+```
+
+---
+
+## 待人類拍板（擋住 W1 全部剩餘工作）
 
 1. **`users.id` 是否 `REFERENCES auth.users(id)`** —— 建議「是」。否則 RLS policy
    裡的 `auth.uid()` 永遠對不上 `public.users.id`，所有依使用者身分的 RLS 會
    **靜默失效**（查詢一律回 0 筆且不報錯）。資料庫還空著，現在改成本最低
 2. **級距數值怎麼切** —— 硬條件：最低組 `min_percent` 必須是 0、各組連續不留空隙
-3. **`score_percent` 由 AI 推估還是人工評分** —— 這決定顧客端能不能顯示
-   `tier_label`。若來自 AI，直接顯示「符合」會牴觸企劃書 1.1 節的非認證定位
+3. **`score_percent` 由 AI 推估還是人工評分** —— 決定顧客端能否顯示 `tier_label`。
+   若來自 AI，直接顯示「符合」會牴觸企劃書 1.1 節的非認證定位
+4. **`api/.env` 的 Supabase 連線字串** —— 選 Session pooler，不要 Transaction pooler
+
+---
+
+## 事故紀錄
+
+留著是因為這兩個坑都不直觀，忘了會再踩。
+
+### 事故 1 — 共用工作目錄導致 commit 落在別人分支
+
+W1 與 W2 共用 `taiwan-hotel-safety-check/`。W2 改好 `copy.ts` 並 `git add`；
+W1 在此期間建分支、切換；W2 切回自己的分支；W1 的 `git commit` 落在 W2 的
+分支上，並把 W2 尚未寫 commit message 的 `copy.ts` 一起提交、蓋上 W1 的訊息。
+
+**根因**：Git 的分支與暫存區屬於工作目錄，不屬於 process。
+**對策**：規則 1、規則 3。
+
+### 事故 2 — 重複分支
+
+同一批 Vercel 設定檔在 `chore/vercel-config` 與 `chore/vercel-and-agent-docs`
+各存在一份，內容位元組相同。起因同樣是共用目錄：W1 的未追蹤檔案留在共用工作區，
+被 W2 一併提交。
+
+**對策**：規則 1、規則 2。
