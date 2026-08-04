@@ -240,6 +240,11 @@ docs/PHASE1_開發順序.md      # Stage 0–6 規劃與單人作業下的三個
 而是由數值對照參考門檻自動判定（門淨寬 ≥ 80cm、門檻 ≤ 2cm、
 迴轉半徑 ≥ 150cm、扶手 65–75cm），因此假資料內部一致。
 
+⚠️ **上面那組數字是待查證的假設值，不是台灣現行法規的引用**（企劃書 11.2 節）。
+`regulation_standards.verified_by_legal` 目前 42 筆全為 `FALSE`，正式上線前需經
+法務或無障礙專業顧問核對。警語就放在數值旁邊而不只寫在文末，是因為讀者通常只讀
+到這裡就把數字抄走了。
+
 `source` 由 `SOURCE_CYCLE` 以穩定分佈指派，比例刻意偏向 `hotel_confirmed`，
 但保留一定比例的 `ai_detected` 與 `unverified`，讓三種信任層級在畫面上都
 看得到。真實情況下 Phase 1 剛上線時 `unverified` 會佔多數。
