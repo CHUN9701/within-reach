@@ -50,10 +50,41 @@ grep -rn "認證\|合格\|檢測\|實測\|最安全" src/constants/copy.ts index
 
 | 欄位 | 應為 | 備註 |
 | --- | --- | --- |
-| Project Name | `within-reach` | 別用 repo 名 `taiwan-hotel-safety-check` —— 「safety check」比中文的「實測」宣稱得更重，而網址是顧客最先看到的東西 |
-| Root Directory | `./` | ⚠️ 別選到 `api/` |
+| Project Name | `within-reach` | 別用 repo 名 —— 「safety check」比中文的「實測」宣稱得更重，而網址是顧客最先看到的東西 |
+| Root Directory | `./` | ⚠️ 別選到 `api/`。這一項 `vercel.json` 管不到，**只能在 Dashboard 設** |
 | Production Branch | `main` | |
-| Framework / Build / Output | 由 `vercel.json` 決定 | Vite / `npm run build` / `dist` |
+| Framework / Build / Output | 由 `vercel.json` 決定 | Vite / `npm run build` / `dist`。檔案的設定會覆蓋 Dashboard |
+
+### ⛔ 只用 Git Integration 部署，不要用 CLI
+
+**專案已接上 GitHub Git Integration，push 到 `main` 就會自動部署。
+不要再執行 `npx vercel --prod`。**
+
+理由是實際發生過的事故：專案最初是用 `vercel link` 建立的（`.vercel/project.json`
+就是那個產物），那種連結只讓本機目錄知道要部署到哪個專案，**不會讓 GitHub 的
+push 觸發部署**。於是出現：
+
+- `main` 合併了索引封鎖與文案修正，線上卻毫無變化
+- 更早之前，線上 bundle 的 hash 變了但 `main` 沒動 —— 因為有人從本機工作目錄
+  手動部署，**部署的是那個目錄當下的內容**
+
+後者才是真正危險的：誰在哪個目錄、哪個分支、有沒有未提交的改動，都會直接上線，
+而且**線上跑的東西無法從 git 追溯**。
+
+若真的必須手動部署（例如 Git Integration 暫時故障），一定要先：
+
+```powershell
+git checkout main && git pull    # 確認部署的是 main 而非當下目錄
+```
+
+### Dashboard 出現「Configuration Settings … differ」時
+
+意思是「線上這個部署是用與現在專案設定不同的組態建出來的」，屬資訊性提示，
+不會擋住任何東西，下一次部署就會消失。
+
+⚠️ **不要用舊部署的 Redeploy 按鈕去消除它** —— 那會重建那一個舊 commit，
+可能沿用舊組態，部署的還是舊程式碼。正確做法是讓 Git Integration 從最新的
+`main` 建一次新的。
 
 ### ⛔ 環境變數：一個都不要設
 
@@ -77,6 +108,21 @@ repo 目前是 private，Vercel 需要在 GitHub 授權存取。
 
 按順序做，**任何一項失敗就回第 5 節回滾**，不要「先上著再說」。
 
+### 3.0 ⚠️ 先確認新的建置真的上線了
+
+**Dashboard 顯示部署成功不算數。** bundle 檔名帶內容雜湊，沒變就代表你看到的
+還是舊的那份：
+
+```powershell
+curl.exe -s https://within-reach-phi.vercel.app | Select-String "assets/index-"
+```
+
+把 hash 與部署前記下的比對。相同 → 部署沒有真的生效，先查原因再往下驗收，
+否則後面每一項都是在驗舊版本。
+
+實際踩過：`main` 已合併索引封鎖與文案修正，但線上 hash 完全沒變，
+原因是專案當時還沒接 Git Integration（見第 2 節）。
+
 ### 3.1 建置
 
 - [ ] Vercel build log 顯示 `tsc` 無錯誤、`vite build` 成功
@@ -88,8 +134,24 @@ repo 目前是 private，Vercel 需要在 GitHub 授權存取。
 - [ ] 瀏覽器**分頁標題**為 `WITHIN REACH｜飯店可及性空間資訊平台`
       —— 不是「AI 空間安全實測｜無障礙空間認證入口」
 - [ ] 右下角**浮動元件**的標題不是「AI 空間安全實測」
-- [ ] 全頁搜尋（Ctrl+F）「認證」「合格」，只有**免責聲明**那一處命中
 - [ ] 顯示法規門檻數值的地方沒有「判定為安全」這類安全判定措辭
+- [ ] **免責聲明確實顯示在畫面上**
+
+措辭與免責聲明都要對 bundle 實測，不能只在畫面上目視 —— 元件沒 import 的常數
+會被 tree-shake 掉，畫面上看不出差別：
+
+```powershell
+$u = 'https://within-reach-phi.vercel.app'
+$js = [regex]::Match((curl.exe -s $u), 'src="(/assets/[^"]+\.js)"').Groups[1].Value
+$b  = curl.exe -s "$u$js"
+$b | Select-String "AI 空間安全實測|最安全|判定為安全|一鍵檢測|高低差檢測"  # 要搜不到
+$b | Select-String "非官方無障礙認證"                                        # 要搜得到
+```
+
+⚠️ **最後一項是這份清單裡最容易被誤判完成的。** 免責聲明的文案常數存在了很久，
+卻沒有任何元件 import 它，整塊被 tree-shake，線上一個字都沒有——而全隊都以為
+那塊已經有了，甚至有一個 commit 叫「完整實作免責聲明」而內容只有文案常數。
+**看 bundle，不要看 commit 訊息。**
 
 ### 3.3 功能
 
