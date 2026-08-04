@@ -473,3 +473,63 @@
 @utility mono-img {
   filter: contrast(1.04) brightness(1.01) saturate(1.02);
 }
+
+/* ---------------------------------------------------------------------------
+ * 減少動態偏好：全站動畫收斂
+ * ---------------------------------------------------------------------------
+ * 原本只有 glass-button 內部有一個 @media (prefers-reduced-motion) 區塊，
+ * 關掉的是 hover 的 transition 與 transform。全站真正需要處理的動畫都在外面：
+ *
+ *   animate-drift    40s infinite alternate，**全螢幕**（AmbientBackground ×2）
+ *   animate-dash     22s infinite，動線虛線行進（AnnotationLayer）
+ *   animate-breathe  2.8s infinite，熱點與浮動鈕的脈動環
+ *   animate-shimmer  1.6s infinite，房價骨架屏
+ *   fade-in / toast-in / slide-in  一次性進場位移
+ *
+ * WCAG 2.2.2（Pause, Stop, Hide）針對的正是自動開始、持續超過 5 秒、使用者
+ * 無法停止的動態內容；2.3.3（Animation from Interactions）要求可關閉非必要的
+ * 位移動畫。前庭功能障礙使用者對大面積持續位移會產生實際的生理不適 —— 在一個
+ * 無障礙產品上這不是選配。
+ *
+ * 一次性進場也一併關掉：偏好「減少動態」的人要的是內容直接出現，不是慢一點
+ * 出現。關掉之後元素回到自然狀態（fade-in 的 `both` 不再套用，opacity 為 1），
+ * 所以內容不會消失。
+ * ------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  /*
+   * 背景停在 0% 關鍵影格（無位移）。絲綢刷紋本身是 feTurbulence 產生的靜態
+   * 紋理，只有位移是動畫，所以停下來之後層次與質感都還在，不會變成空白。
+   */
+  .animate-drift {
+    animation: none;
+  }
+
+  .animate-dash {
+    animation: none;
+  }
+
+  /*
+   * 脈動環要連同 opacity 一起處理。breathe 的 0%/100% 是 opacity 0.55，
+   * 但 animation 關掉之後不套用任何關鍵影格，元素會回到自然的 opacity 1 ——
+   * 那會在熱點編號後面留下一圈實心白色色塊。設為 0 讓它整個隱形，
+   * 只留下編號本身（編號是實心圓，本來就看得見）。
+   */
+  .animate-breathe {
+    animation: none;
+    opacity: 0;
+  }
+
+  /*
+   * 骨架屏的移動高光停止。背景漸層仍在（背景位置回到 0），看起來是一條靜態
+   * 的淺色長條，仍能表達「正在載入」，不需要另外補樣式。
+   */
+  .animate-shimmer {
+    animation: none;
+  }
+
+  .animate-fade-in,
+  .animate-toast-in,
+  .animate-slide-in {
+    animation: none;
+  }
+}
