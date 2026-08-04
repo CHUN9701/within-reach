@@ -280,9 +280,12 @@ https://booking.example.com/checkout?hotelId=…&checkin=…&checkout=…
 - **API 的 `user_id` 由呼叫端傳入**，等於任何人都能宣稱自己是任何使用者。
   只適用本機開發，上 Supabase 前必須改成從 `Authorization` header 取 JWT
   驗簽並由 claims 取 `sub`（`api/src/db.ts` 結尾 TODO）。
-- RLS policy 與 `auth.uid()` 的行為**尚未在 Supabase 上驗證過**，本機用的是
-  `auth_stub.sql`。`users.id` 是否參照 `auth.users(id)` 若沒改，所有依使用者
-  身分的 RLS 都會靜默失效（查詢一律回 0 筆）。
+- RLS policy 與 `auth.uid()` 已在 Supabase 上實際執行過，`users.id` 與
+  `auth.users` 的關聯也已生效（依身分的 RLS 有在運作，不是永遠回 0 筆）。
+  **但驗證強度有限**：當時的 `rls_test.sql` 把預期寫在註解裡由人眼比對、
+  失敗分支只 `RAISE NOTICE`，多數失敗情況下不會讓腳本失敗——事後在裡面找到
+  一個寫錯三個月沒被發現的預期。腳本已改為斷言式，需以新版重跑才能宣告通過。
+- **Supabase Storage 尚未設定**，`storage_path` 還沒接上簽章網址。
 
 **資料**
 

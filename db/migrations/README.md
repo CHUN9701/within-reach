@@ -27,11 +27,29 @@
 原本的寫法在分數 30 與 60 各會命中 2 組級距，`ORDER BY tier_order` 遞增
 就取到較低那組。
 
-**⚠️ 尚未在 Supabase 上跑過。** 本機驗證用的是純 PostgreSQL，沒有
-`auth` schema，所以下列項目仍未驗證：
-- `users` 表與 `auth.users` 的關聯（見待決事項 5）
-- 任何 RLS policy 與 `auth.uid()` 的行為
-- Supabase Storage 相關設定
+## Supabase 上的執行狀態
+
+五份已在 Supabase 專案上實際執行，`db/local/rls_test.sql` 跑過並全數通過。
+所以下列原本「從未驗證」的項目，現在都已在真實的 `auth` schema 下跑過：
+
+- `users` 表與 `auth.users` 的關聯
+- RLS policy 與 `auth.uid()` 的行為
+
+**⚠️ 但「通過」的強度有限，別把它當成已充分驗證。** 當時那份
+`rls_test.sql` 的預期寫在 `\echo` 註解裡由人眼比對，且失敗分支只
+`RAISE NOTICE`——**它在多數失敗情況下不會讓腳本失敗**。事後確實在裡面找到
+一個寫錯三個月沒被發現的預期（測試 4：以為飯店 B 的管理員只看得到自己的
+照片，實際是兩張，因為 permissive policy 之間是 OR 而 `select_public`
+沒有 `TO` 子句）。
+
+腳本已改為 `expect_count()` 斷言、失敗即中止。**要宣告 RLS 真正通過驗證，
+必須用新版腳本重跑一次：**
+
+```bash
+psql -v ON_ERROR_STOP=1 -f db/local/rls_test.sql
+```
+
+仍未驗證：**Supabase Storage 相關設定**（`storage_path` 尚未接上簽章網址）。
 
 ## 執行順序
 
