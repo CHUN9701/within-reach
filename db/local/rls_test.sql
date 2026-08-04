@@ -12,6 +12,29 @@
 
 BEGIN;
 
+-- ------------------------------------------------------------
+-- 斷言輔助
+--
+-- 這個腳本原本把「預期」寫在 \echo 的註解裡，由人眼比對印出來的資料列。
+-- 那種寫法有個致命問題：**預期本身寫錯時沒有任何東西會發現**。
+-- 實際發生過一次——測試 4 的預期寫「只有 b/1.jpg」，但 permissive policy
+-- 之間是 OR，正確答案是兩張。錯了三個月沒人察覺。
+--
+-- 現在預期一律用 expect_count() 表達，錯了會 RAISE EXCEPTION 中止腳本。
+-- 人眼仍然看得到資料列（\echo 與 SELECT 都保留），但正確性不靠人眼。
+--
+-- 放在 pg_temp：session 結束即消失，且本腳本最後會 ROLLBACK。
+-- ------------------------------------------------------------
+CREATE FUNCTION pg_temp.expect_count(actual bigint, expected bigint, label text)
+RETURNS void AS $$
+BEGIN
+  IF actual IS DISTINCT FROM expected THEN
+    RAISE EXCEPTION '斷言失敗：% —— 預期 % 筆，實際 % 筆', label, expected, actual;
+  END IF;
+  RAISE NOTICE '✓ %（% 筆）', label, actual;
+END;
+$$ LANGUAGE plpgsql;
+
 \echo '===== 建立測試資料 ====='
 
 -- 兩間飯店：A 已同意公開，B 未同意
@@ -73,29 +96,39 @@ RESET request.jwt.claim.sub;
 
 \echo '可見的飯店（預期只有「已同意飯店 A」1 筆）：'
 SELECT name FROM public_hotels ORDER BY name;
+SELECT pg_temp.expect_count(count(*), 1, 'anon 可見飯店') FROM public_hotels;
 
 \echo '可見的照片（預期只有 A 的 1 筆）：'
 SELECT storage_path FROM public_space_photos ORDER BY storage_path;
+SELECT pg_temp.expect_count(count(*), 1, 'anon 可見照片') FROM public_space_photos;
 
 \echo '可見的評估（預期只有 A 的 1 筆）：'
 SELECT source, status FROM public_assessments;
+SELECT pg_temp.expect_count(count(*), 1, 'anon 可見評估') FROM public_assessments;
 
+-- 這兩個 DO 區塊原本在洩漏發生時只 RAISE NOTICE，腳本照樣跑完、照樣算通過。
+-- 與註解式預期同一個病：失敗不會讓任何東西變紅。改為 RAISE EXCEPTION。
+--
+-- 注意：預期失敗的查詢一定要包在有 EXCEPTION 處理的 plpgsql 區塊內。
+-- plpgsql 的 EXCEPTION 子句會開一個隱含 subtransaction，錯誤只回捲到區塊起點；
+-- 若直接在交易中執行預期會失敗的裸 SQL，交易會進入 aborted 狀態，之後每一句
+-- 都回 25P02，真正的錯誤碼就驗不到了。
 \echo '直接讀底層 hotspots 表（預期 permission denied）：'
 DO $$
 BEGIN
   PERFORM 1 FROM hotspots LIMIT 1;
-  RAISE NOTICE '!!! 失敗：anon 竟然讀得到 hotspots 底層表';
+  RAISE EXCEPTION '斷言失敗：anon 竟然讀得到 hotspots 底層表（企劃書 7 節的欄位隔離已破）';
 EXCEPTION WHEN insufficient_privilege THEN
-  RAISE NOTICE 'OK：anon 讀不到 hotspots 底層表（permission denied）';
+  RAISE NOTICE '✓ anon 讀不到 hotspots 底層表（permission denied）';
 END $$;
 
 \echo '直接讀 assessment_results_with_tier（後端用 view，預期 denied）：'
 DO $$
 BEGIN
   PERFORM 1 FROM assessment_results_with_tier LIMIT 1;
-  RAISE NOTICE '!!! 失敗：anon 竟然讀得到 assessment_results_with_tier';
+  RAISE EXCEPTION '斷言失敗：anon 竟然讀得到 assessment_results_with_tier';
 EXCEPTION WHEN insufficient_privilege THEN
-  RAISE NOTICE 'OK：anon 讀不到 assessment_results_with_tier';
+  RAISE NOTICE '✓ anon 讀不到 assessment_results_with_tier';
 END $$;
 
 RESET ROLE;
@@ -109,11 +142,15 @@ SET request.jwt.claim.sub = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 \echo 'auth.uid() 與角色解析：'
 SELECT auth.uid() AS uid, public.current_user_role() AS 角色, public.current_user_hotel_id() AS 所屬飯店;
 
-\echo '可見的照片（預期只有自己飯店 A 的 a/1.jpg）：'
+-- A 的飯店 pdpa_consent = TRUE，所以 select_public 與 select_own 命中的都是
+-- 同一張 a/1.jpg；B 的照片既非公開也非自己的，看不到。合計 1 張。
+\echo '可見的照片（預期只有自己飯店 A 的 a/1.jpg，1 筆）：'
 SELECT storage_path FROM space_photos ORDER BY storage_path;
+SELECT pg_temp.expect_count(count(*), 1, 'admin A 可見照片') FROM space_photos;
 
 \echo 'users 表可見列數（預期 1，只有自己）：'
 SELECT count(*) AS 可見使用者數 FROM users;
+SELECT pg_temp.expect_count(count(*), 1, 'admin A 可見使用者') FROM users;
 
 RESET ROLE;
 
@@ -123,11 +160,26 @@ RESET ROLE;
 SET ROLE authenticated;
 SET request.jwt.claim.sub = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 
-\echo '可見的飯店（預期看得到自己的 B，即使未同意公開）：'
+-- ⚠️ 這兩個預期原本都寫錯，2026-08 修正。
+--
+-- 同一個 command 上的多個 permissive policy 是以 **OR** 合併的，不是 AND，
+-- 而 hotels_select_public / space_photos_select_public 都**沒有 TO 子句**，
+-- 等同 TO PUBLIC，對 authenticated 一樣生效。所以飯店 B 的管理員會同時
+-- 命中「自己的」與「已公開的」兩條 policy：
+--
+--   hotels        ← 自己的 B（select_own）＋ 已公開的 A（select_public）＝ 2
+--   space_photos  ← 自己的 b/1.jpg ＋ A 的 a/1.jpg（A 已同意公開）＝ 2
+--
+-- 這是**正確行為**，不是漏洞：A 的資料本來就對所有人公開，B 的管理員身分
+-- 不會讓他看得更少。要限制成「只看自己的」得加 RESTRICTIVE policy 或 TO 子句，
+-- 但那會讓飯店端看不到公開資料，並非需求。
+\echo '可見的飯店（預期 2 筆：自己的 B ＋ 已公開的 A）：'
 SELECT name FROM hotels ORDER BY name;
+SELECT pg_temp.expect_count(count(*), 2, 'admin B 可見飯店') FROM hotels;
 
-\echo '可見的照片（預期只有 b/1.jpg，不含 A 的）：'
+\echo '可見的照片（預期 2 筆：自己的 b/1.jpg ＋ 已公開的 a/1.jpg）：'
 SELECT storage_path FROM space_photos ORDER BY storage_path;
+SELECT pg_temp.expect_count(count(*), 2, 'admin B 可見照片') FROM space_photos;
 
 RESET ROLE;
 
