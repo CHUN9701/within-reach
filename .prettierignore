@@ -1,0 +1,12 @@
+# 產物與相依
+dist
+node_modules
+package-lock.json
+
+# W1 的領域。api/ 是獨立的 Node 專案，格式由 W1 決定，
+# 在這裡一併格式化會製造跨領域的 diff。
+api
+
+# SQL 不交給 Prettier：它會重排我們刻意對齊的欄位與註解區塊，
+# 而那些對齊是 migration 可讀性的一部分。
+db
