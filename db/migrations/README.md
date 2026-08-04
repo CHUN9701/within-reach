@@ -42,12 +42,24 @@
 照片，實際是兩張，因為 permissive policy 之間是 OR 而 `select_public`
 沒有 `TO` 子句）。
 
-腳本已改為 `expect_count()` 斷言、失敗即中止。**要宣告 RLS 真正通過驗證，
-必須用新版腳本重跑一次：**
+腳本已改為 `expect_count()` 斷言、失敗即中止，並已對這個 Supabase 專案
+（PostgreSQL 17.6）實際執行，**12 個斷言全數通過**：
 
 ```bash
-psql -v ON_ERROR_STOP=1 -f db/local/rls_test.sql
+cd api && node --env-file=.env scripts/run-sql.mjs ../db/local/rls_test.sql
 ```
+
+`\echo` 已全部改為 `RAISE NOTICE`，所以不需要 psql —— 這台開發機沒有
+PostgreSQL client，`run-sql.mjs` 用 repo 既有的 `pg` 相依執行，Mac 也能共用。
+腳本全程在單一交易內並以 `ROLLBACK` 結束，不留測試資料，**可以放進 CI**。
+
+### 為什麼還做了一次反向驗證
+
+只確認「通過」不足以說明什麼——這整件事的起因就是一份無論如何都會通過的測試。
+所以另外把 `admin B 可見照片` 的預期故意改成 1（正確答案是 2），腳本立即中止
+並回 exit 1，訊息為「預期 1 筆，實際 2 筆」。
+
+**斷言機制確實會失敗，這份測試才算數。** 日後修改這個腳本時請比照辦理。
 
 仍未驗證：**Supabase Storage 相關設定**（`storage_path` 尚未接上簽章網址）。
 

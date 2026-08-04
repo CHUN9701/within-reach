@@ -328,23 +328,27 @@ https://booking.example.com/checkout?hotelId=…&checkin=…&checkout=…
 
 ### 🔴 已公開在線上
 
-展示站 https://within-reach-phi.vercel.app 上四個問題疊加，且互相加成：
+展示站 https://within-reach-phi.vercel.app。四個問題原本疊加，目前解決兩個。
 
-| # | 問題 | 修正狀態 |
+| # | 問題 | 狀態 |
 | --- | --- | --- |
-| 1 | **完全沒有免責聲明** | 文案早就寫好，但**沒有元件 import 它**，整塊被 tree-shake 掉。實測線上 bundle 連「認證」二字都沒有 |
-| 2 | 顯示未經法務核對的法規門檻值 | ❌ 無修正。`verified_by_legal` 46 筆全 `FALSE` |
-| 3 | 可被搜尋引擎索引 | 修正已寫好，未合併（`robots.txt` 回 404、無 `X-Robots-Tag`） |
-| 4 | 五個過度宣稱措辭在線上 | 修正已寫好，未合併 |
+| 1 | **完全沒有免責聲明** | ❌ **仍在**。文案與三個 key 都在 `copy.ts`，但**沒有元件 import**，整塊被 tree-shake 掉。修正在 `m/a11y-disclaimer-wiring`，未合併 |
+| 2 | 顯示未經法務核對的法規門檻值 | ❌ 無修正。`verified_by_legal` 46 筆全 `FALSE`，屬外部工作 |
+| 3 | 可被搜尋引擎索引 | ✅ **已解決並實測**：`robots.txt` 回 `Disallow: /`、標頭有 `X-Robots-Tag: noindex, nofollow` |
+| 4 | 五個過度宣稱措辭 | ✅ **已解決並實測**：bundle 內五個字串全部消失 |
 
-第 4 項實測命中：`AI 空間安全實測`／`最安全`／`判定為安全`／`一鍵檢測`／`高低差檢測`。
+第 1 項的成因值得永久記住：**已寫好但未接線的安全網，比沒有安全網更危險**，
+因為沒人會再去檢查。`DISCLAIMER` 從定義好的那天起就沒被顯示過，而全隊都以為
+那塊已經有了；後來有一個 commit 叫「完整實作免責聲明」，內容卻只有文案常數，
+接線仍未合併。**驗收要看線上 bundle，不要看 commit 訊息。**
 
-**為什麼是加成而非並列**：一個沒有免責聲明的頁面，用「最安全」「判定為安全」
-的措辭，展示未經核對的法規數值，而且開放索引。
+驗收方式（`docs/DEPLOY_CHECKLIST.md` 有完整版）：
 
-第 1 項的成因值得記住：**已寫好但未接線的安全網，比沒有安全網更危險**，
-因為沒人會再去檢查。`copy.ts` 的 `DISCLAIMER` 從定義好的那天起就沒被顯示過，
-而全隊都以為那塊已經有了。
+```powershell
+$u = 'https://within-reach-phi.vercel.app'
+$js = [regex]::Match((curl.exe -s $u), 'src="(/assets/[^"]+\.js)"').Groups[1].Value
+curl.exe -s "$u$js" | Select-String "非官方無障礙認證"   # 搜得到才算數
+```
 
 ### 🔴 判定門檻與法規標準不一致
 
@@ -361,10 +365,20 @@ https://booking.example.com/checkout?hotelId=…&checkin=…&checkout=…
 
 - **API 的 `user_id` 由呼叫端 body 傳入**，無任何驗證＝任何人可冒充任何使用者。
   Supabase 的 JWKS 端點已就緒（ES256／EC），驗簽尚未實作。
-- **RLS 的「驗證通過」不可信**。原 `rls_test.sql` 把預期寫在註解裡由人眼比對、
-  失敗分支只 `RAISE NOTICE`，**多數失敗情況下不會讓腳本失敗**——裡面躺著一個
-  寫錯三個月沒被發現的預期。已改成 12 個斷言，**但尚未執行過**。
-  一份無法失敗的測試通過了，不構成驗證。
+- ~~RLS 的「驗證通過」不可信~~ → ✅ **已解決**。原 `rls_test.sql` 把預期寫在
+  註解裡由人眼比對、失敗分支只 `RAISE NOTICE`，**多數失敗情況下不會讓腳本
+  失敗**——裡面躺著一個寫錯三個月沒被發現的預期（測試 4 以為飯店 B 的管理員
+  只看得到自己的照片，實際是兩張，因為 permissive policy 之間是 OR 而
+  `select_public` 沒有 `TO` 子句）。
+
+  現在是 12 個 `expect_count()` 斷言，已對真正的 Supabase（PostgreSQL 17.6）
+  執行並全數通過。**另外做過反向驗證**：故意把一個預期改錯，腳本立即中止並回
+  exit 1——證明它確實會失敗。一份無法失敗的測試通過了不構成驗證，所以這一步
+  不能省。
+
+  ```bash
+  cd api && node --env-file=.env scripts/run-sql.mjs ../db/local/rls_test.sql
+  ```
 
 ### 🟡 資料
 
