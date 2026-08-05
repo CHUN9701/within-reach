@@ -55,7 +55,17 @@ export const RAIL_ITEMS = [
 
 export const NAV = {
   certifiedBadge: '飯店已確認資訊',
-  auditNote: '本月已更新 1,284 個空間資訊',
+  /*
+   * 已移除 `auditNote: '本月已更新 1,284 個空間資訊'`。
+   *
+   * 1,284 是憑空寫死的數字，沒有任何統計來源。它沒有被任何元件使用，所以
+   * 目前還沒有騙到人——但它就擺在這裡等著被接線，接上的那一刻就是一句
+   * 對顧客的不實陳述。與 price: 0 會渲染成「NT$ 0」是同一類問題：
+   * **看起來像事實的假值**。
+   *
+   * 若日後真要顯示更新量，數字必須來自 API 的實際統計，不得回填預設值；
+   * 取不到就整句不顯示（憲章原則 V：誠實表態優於推測填充）。
+   */
   searchPlaceholder: '搜尋飯店、地區或房型',
   profileName: '訪客',
   profileInitial: 'G',
@@ -78,7 +88,17 @@ export const MAIN_STAGE = {
   routeEndLabel: '床側／浴室',
   crosshairCaption: '主動線淨寬',
   turningCardTitle: '迴轉半徑',
-  turningCardHint: '輪椅 360° 迴轉最小需求 150cm',
+  /**
+   * ⚠️ 原為「輪椅 360° 迴轉**最小需求** 150cm」。
+   *
+   * 「需求」是規範性用語，讀起來像本平台在訂定或轉述一條必須達到的標準；
+   * 沒達到就隱含「不合格」——那正是企劃書 1.3 節與憲章原則 I 不做的判定。
+   *
+   * 底下 thresholdCardHint 的註解寫著「句式對齊 turningCardHint，一律只給
+   * 參考值」，但當時只改了 threshold 那一句，這句沒跟著改，反而變成全站
+   * 語氣最強的一句。改為「參考值」後兩句才真正一致。
+   */
+  turningCardHint: '輪椅 360° 迴轉參考值 150cm',
   /** 與 VIEW_MODES 的 threshold 標籤一致，不用「檢測」（見 BRAND.nameZh 註解） */
   thresholdCardTitle: '高低差',
   /**
@@ -115,7 +135,21 @@ export const CONVERSION = {
   ctaLabel: '前往官網確認保留',
   ctaSubLabel: '將前往飯店官方訂房頁完成預約',
   toastMessage: '即將前往飯店官網',
-  priceLoadingLabel: '正在向飯店訂房系統取得即時房價…',
+  /**
+   * ⚠️ 原為「正在向飯店訂房系統取得即時房價…」。**那句話是假的。**
+   *
+   * `usePriceReady` 是一個純 `setTimeout(1500)`，它自己的註解就寫著「模擬向
+   * 飯店 PMS 取得即時房價的延遲」。專案裡沒有任何房價端點，價格來自 mock
+   * 資料（API 模式下 `Hotel.price` 甚至是 undefined）。沒有任何連線發生。
+   *
+   * 而這串是 `SkeletonPrice` 上 `role="status"` 的 `aria-label` ——
+   * **只有螢幕閱讀器使用者聽得到它。** 視覺使用者看到的只是骨架動畫，
+   * 不會被告知任何事；唯一被明確告知的那群人，被告知的是一件沒發生的事。
+   * 在一個無障礙產品裡，這是最不能放假話的位置。
+   *
+   * 改為只陳述介面狀態，不宣稱任何資料來源或連線行為。
+   */
+  priceLoadingLabel: '房價載入中',
   promoCode: 'AI-ACCESSIBLE',
 } as const
 
