@@ -107,39 +107,44 @@ export default function HotelDetails({ hotel, priceReady }: Props) {
               {DETAIL.certifiedSpacesShort}
             </div>
           </div>
-          <div className="ml-auto text-right">
-            <div className="text-[11px] font-light text-white/80">
-              {DETAIL.certifiedSince}
+          {/* 沿用下方設施區塊的作法：沒有值就連標題一起收起。
+              只剩標題的區塊看起來像壞掉，而 certifiedSince 屬於商業欄位，
+              API 模式下為 undefined（hotels 表沒有這個欄位） */}
+          {hotel.certifiedSince !== undefined && (
+            <div className="ml-auto text-right">
+              <div className="text-[11px] font-light text-white/80">
+                {DETAIL.certifiedSince}
+              </div>
+              <div className="text-[13px] font-medium tabular-nums text-white">
+                {hotel.certifiedSince}
+              </div>
             </div>
-            <div className="text-[13px] font-medium tabular-nums text-white">
-              {hotel.certifiedSince}
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
       {/* 設施。沒有資料時連標題一起收起 —— 只剩標題的區塊看起來像壞掉，
           而設施清單屬於商業欄位（schema 尚未涵蓋），API 模式下為 undefined */}
       {facilities.length > 0 && (
-      <section>
-        <h3 className="mb-2 text-[11px] font-light tracking-wide text-ink-600">
-          {DETAIL.facilityLabel}
-        </h3>
-        <ul className="flex flex-wrap gap-1.5">
-          {FACILITIES.filter((f) => facilities.includes(f.id)).map((f) => {
-            const Icon = FACILITY_ICONS[f.id]
-            return (
-              <li
-                key={f.id}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/55 px-2.5 py-1.5 text-[11px] font-light text-ink-700 ring-1 ring-white/70"
-              >
-                <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
-                {f.label}
-              </li>
-            )
-          })}
-        </ul>
-      </section>
+        <section>
+          <h3 className="mb-2 text-[11px] font-light tracking-wide text-ink-600">
+            {DETAIL.facilityLabel}
+          </h3>
+          <ul className="flex flex-wrap gap-1.5">
+            {FACILITIES.filter((f) => facilities.includes(f.id)).map((f) => {
+              const Icon = FACILITY_ICONS[f.id]
+              return (
+                <li
+                  key={f.id}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-white/55 px-2.5 py-1.5 text-[11px] font-light text-ink-700 ring-1 ring-white/70"
+                >
+                  <Icon className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  {f.label}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
       )}
 
       {/* 說明。同理，缺值時整段不渲染 */}
