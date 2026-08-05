@@ -1,0 +1,42 @@
+# Vercel 上傳時排除的路徑。
+#
+# ## 為什麼需要這個檔案：正式部署自 2026-08-05 起連續失敗
+#
+# 建置日誌顯示前端本身建得起來，失敗在後面一步：
+#
+#   ✓ built in 821ms                  ← vite build 成功
+#   Installing dependencies...
+#   Using TypeScript 6.0.3  ×10       ← 把 api/ 下的檔案逐一編成雲端函式
+#   Build Completed in /vercel/output
+#   Deploying outputs...
+#   status ● Error
+#
+# Vercel 的零設定慣例會把專案根目錄的 `api/` 視為 Serverless Functions，
+# 目錄下每個 .ts / .mjs 都變成一個函式。這個 repo 的 api/ 有 21 個檔案
+# （Express 伺服器、路由、以及一整批資料庫檢查腳本），超過 Hobby 方案
+# 每次部署 12 個函式的上限，於是部署輸出階段失敗。
+#
+# 這也解釋了為什麼前一天還能部署：api/ 的檔案數是逐次 PR 累積上去的，
+# 跨過門檻的那一次才開始失敗。
+#
+# **這個 Vercel 專案只部署前端。** 後端另行部署（見 docs/DEPLOY_CHECKLIST.md），
+# 顧客端在未設 VITE_USE_API 時是 mock 模式，不需要任何函式。
+#
+# ⚠️ 排除的前提是它們不在前端建置範圍內。已確認 tsconfig.json 的
+# include 只有 ['src', 'vite.config.ts']，因此 `tsc && vite build` 完全
+# 不讀 api/。若日後把 api/ 加進 tsconfig 的 include，這裡要同步調整。
+
+# 後端與資料庫：不屬於前端部署
+api/
+db/
+
+# 文件與規格：不進 bundle，排除可縮小上傳體積並加快部署
+docs/
+specs/
+.specify/
+*.md
+!README.md
+
+# 本機產物
+dist/
+node_modules/
