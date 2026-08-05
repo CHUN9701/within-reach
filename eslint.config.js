@@ -23,7 +23,10 @@ export default tseslint.config(
     // dist 是產物、node_modules 不是我們的碼。api/ 屬於 W1 領域，
     // 且它是獨立的 Node 專案（有自己的 tsconfig 與 package.json），
     // 由 W1 決定要不要納入 lint。
-    ignores: ['dist/**', 'node_modules/**', 'api/**'],
+    // dist-widget 是 `npm run build:widget` 的產物（壓縮後的單檔 bundle）。
+    // 沒有排除的話 eslint 會去掃那個檔案，產生兩萬多筆無意義的錯誤，
+    // 把真正的問題完全淹掉。
+    ignores: ['dist/**', 'dist-widget/**', 'node_modules/**', 'api/**'],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

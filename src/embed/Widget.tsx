@@ -40,7 +40,7 @@ export default function Widget({ photo, hotelName, demoData }: Props) {
       */}
       <header className="flex items-baseline justify-between gap-2">
         <p className="text-xs font-medium tracking-wide text-ink-700">
-          {BRAND.nameEn ?? 'WITHIN REACH'}
+          {BRAND.name}
         </p>
         <p className="text-xs text-ink-700">{photo.caption}</p>
       </header>
