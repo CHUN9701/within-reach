@@ -23,7 +23,7 @@ const USE_API = import.meta.env.VITE_USE_ADMIN_API === 'true'
 /**
  * Postgres 的 NUMERIC 經 `pg` 回來是 string，不是 number —— 這是為了避免
  * JS 浮點數精度損失，不是 bug。受影響欄位：confirmed_value、
- * regulation_threshold、score_percent、min_percent、max_percent。
+ * score_percent、min_percent、max_percent。
  */
 export function toNumber(v: string | number | null | undefined): number | null {
   if (v === null || v === undefined) return null
@@ -116,8 +116,16 @@ export interface PendingItem {
   feature_type: string
   feature_label: string
   unit: string
-  /** NUMERIC → string（契約 0.2） */
-  regulation_threshold: string | null
+  /*
+   * ⚠️ `regulation_threshold` 已移除（owner 2026-08-05 裁決）。
+   *
+   * `regulation_standards.verified_by_legal` 46 筆全為 FALSE，未經法務核對的
+   * 法規門檻值不得對外顯示。**飯店端也是對外**（T022），不因為使用者是飯店
+   * 員工就放寬——那個數字一旦出現在後台，就會被當成平台認可的標準轉述出去。
+   *
+   * 顧客端 API 已於同日移除此欄位，這裡同步。要表達判定就用 `status`；
+   * 要表達級距就用 tier_label，都不必揭露門檻數字本身。
+   */
   measurement_type: string
   confirmed_value: string | null
   source: AdminSource
@@ -224,7 +232,23 @@ function delay<T>(value: T): Promise<T> {
  * 定義就是「還沒有人填」。填值成功後由 `patchAssessment` 從這份清單移除，
  * 讓骨架階段就能走完整個閉環。
  */
-const MOCK_PENDING: PendingItem[] = [
+/**
+ * mock 專用的擴充欄位。
+ *
+ * `mock_status_after_confirm` 是「後端在收到這個值之後會回什麼 status」的
+ * 預先寫定答案。**真實 API 不含這個欄位**，所以它掛在 mock 專用型別上，
+ * 不污染 `PendingItem` 契約。
+ *
+ * 為什麼要寫死而不是算：原本 mock 拿 `regulation_threshold` 自己算 pass /
+ * attention，那違反了本檔開頭自己訂的規則——前端不自算 status，判定只有
+ * 後端一處。門檻欄位移除後也算不出來了，正好一併修掉。寫死的好處是連 mock
+ * 都維持「判定只有一個來源」，元件不可能不小心依賴前端推導的結果。
+ */
+type MockPendingItem = PendingItem & {
+  readonly mock_status_after_confirm: AdminStatus
+}
+
+const MOCK_PENDING: MockPendingItem[] = [
   {
     assessment_id: 'aa000001-0000-4000-8000-000000000001',
     hotspot_id: 'bb000001-0000-4000-8000-000000000001',
@@ -233,8 +257,8 @@ const MOCK_PENDING: PendingItem[] = [
     feature_type: 'door_width',
     feature_label: '門淨寬',
     unit: 'cm',
-    regulation_threshold: '80.0',
     measurement_type: 'min',
+    mock_status_after_confirm: 'pass',
     confirmed_value: null,
     source: 'unverified',
     status: 'pending_review',
@@ -249,8 +273,8 @@ const MOCK_PENDING: PendingItem[] = [
     feature_type: 'threshold_height',
     feature_label: '門檻高度',
     unit: 'cm',
-    regulation_threshold: '2.0',
     measurement_type: 'max',
+    mock_status_after_confirm: 'attention',
     confirmed_value: null,
     source: 'unverified',
     status: 'pending_review',
@@ -265,8 +289,8 @@ const MOCK_PENDING: PendingItem[] = [
     feature_type: 'handrail_height',
     feature_label: '扶手高度',
     unit: 'cm',
-    regulation_threshold: '65.0',
     measurement_type: 'range',
+    mock_status_after_confirm: 'pass',
     confirmed_value: null,
     source: 'unverified',
     status: 'pending_review',
@@ -281,8 +305,8 @@ const MOCK_PENDING: PendingItem[] = [
     feature_type: 'turning_radius',
     feature_label: '迴轉半徑',
     unit: 'cm',
-    regulation_threshold: '150.0',
     measurement_type: 'min',
+    mock_status_after_confirm: 'attention',
     confirmed_value: null,
     source: 'unverified',
     status: 'pending_review',
@@ -291,7 +315,7 @@ const MOCK_PENDING: PendingItem[] = [
   },
 ]
 
-const mockPending = new Map<string, PendingItem[]>()
+const mockPending = new Map<string, MockPendingItem[]>()
 
 function pendingFor(hotelId: string): PendingItem[] {
   if (!mockPending.has(hotelId)) {
@@ -347,8 +371,8 @@ export async function getSummary(hotelId: string): Promise<AdminSummary> {
  * 🚧 `PATCH /api/admin/assessments/:id` —— 逐項填值，Phase 1 的核心動作
  *
  * ⚠️ 前端**不送** `source`，也**不自算** `status`。兩者都是後端保證的副作用：
- * `source` 自動轉 `hotel_confirmed`、`status` 由 `confirmed_value` 對照
- * `regulation_threshold` 與 `measurement_type` 判定，並寫入 `audit_log`。
+ * `source` 自動轉 `hotel_confirmed`、`status` 由後端依其持有的參考門檻判定，
+ * 並寫入 `audit_log`。門檻值本身不會出現在任何回應裡（見 PendingItem）。
  */
 export async function patchAssessment(
   assessmentId: string,
@@ -379,17 +403,9 @@ export async function patchAssessment(
       item.source = 'unverified'
       item.status = 'pending_review'
     } else {
-      const threshold = toNumber(item.regulation_threshold)
-      status =
-        threshold === null
-          ? 'pending_review'
-          : item.measurement_type === 'max'
-            ? input.confirmed_value <= threshold
-              ? 'pass'
-              : 'attention'
-            : input.confirmed_value >= threshold
-              ? 'pass'
-              : 'attention'
+      // 不在前端推導：直接取用 mock 預先寫定的「後端會回的 status」。
+      // 判定只有一處，mock 也不例外（見 MockPendingItem 的註解）。
+      status = item.mock_status_after_confirm
       source = 'hotel_confirmed'
       list.splice(idx, 1) // 已填的項目離開待填清單
     }

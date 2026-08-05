@@ -65,7 +65,6 @@ function PendingRow({
   const [saving, setSaving] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
 
-  const threshold = toNumber(item.regulation_threshold)
   const inputId = `value-${item.assessment_id}`
 
   async function save(next: number | null) {
@@ -90,14 +89,14 @@ function PendingRow({
         <span className="text-[14px] font-medium text-ink-900">
           {item.feature_label}
         </span>
-        <span className="text-[11px] font-light text-ink-600">
-          {/* 參考門檻只陳述數值，不加「安全」「合格」等判定措辭 */}
-          {ADMIN.pending.referenceLabel}
-          {'：'}
-          {threshold === null
-            ? '—'
-            : `${item.measurement_type === 'max' ? '≤' : '≥'} ${threshold}${item.unit}`}
-        </span>
+        {/*
+          ⚠️ 原本這裡顯示「參考門檻：≥ 80cm」。法規門檻值未經法務核對前不得
+          對外顯示，飯店端也是對外（T022），欄位已自 API 移除。
+
+          ⚠️ 這個檔案屬於 W3。這裡只做讓分支能編譯的最小移除，**請以 W3 在
+          w3/admin-preview 的版本為準**（W3 已表明會改用 status / tier_label
+          呈現，不顯示公分數）。
+        */}
       </div>
 
       <div className="mt-2.5 flex flex-wrap items-center gap-2">

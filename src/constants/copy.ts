@@ -316,7 +316,15 @@ export const ADMIN = {
     subtitle: '這些項目尚無可信來源，填入實際量測值後會標示為「飯店已確認」。',
     emptyLabel: '目前沒有待填項目',
     valueLabel: '實際量測值',
-    referenceLabel: '參考門檻',
+    /*
+     * 已移除 `referenceLabel: '參考門檻'`。
+     *
+     * 它唯一的用途是替 regulation_threshold 的數值加標題，而該欄位已依
+     * owner 裁決自 API 移除（未經法務核對的法規門檻不得對外，飯店端也是
+     * 對外）。標題留著只會誘使下一個人再把數字接回來。
+     *
+     * 要在後台表達判定，用 status；要表達級距，用 tier_label。
+     */
     saveLabel: '儲存',
     savingLabel: '儲存中…',
     clearLabel: '撤回此值',
