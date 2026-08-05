@@ -81,9 +81,26 @@ interface ApiAssessment {
   source: string
   status: string
   confirmed_value: string | number | null
-  regulation_threshold: string | number | null
+  /**
+   * ⚠️ **本機實測（2026-08-05）：這個欄位不在回應裡。**
+   *
+   * 契約與 SELECT 都曾列出它，但實際打 `/api/hotels/:id/assessments` 回來的
+   * JSON 沒有這個 key。宣告為選擇性以如實反映——宣告成必填等於對 TypeScript
+   * 謊稱它必然存在，而 TS 攔不到執行期缺欄位。
+   *
+   * 這對憲章反而是好事：法規門檻值根本沒有進到瀏覽器，
+   * `verified_by_legal` 全 FALSE 期間不可能被顯示出去（FR-007）。
+   * 若日後補回這個欄位，顯示層仍 MUST NOT 把數字印給顧客。
+   */
+  regulation_threshold?: string | number | null
   score_percent: string | number | null
-  regulation_tier_id: number | null
+  /**
+   * ⚠️ 實測回傳的是**字串** `"3"`，不是數字。pg 的 NUMERIC／BIGINT 都以字串
+   * 回傳以避免精度損失，這個欄位也走同一條路。原本宣告成 `number | null`
+   * 並直接原樣傳給 `tierId`，型別是騙人的，顯示層做 `=== 3` 之類的比較會
+   * 全部落空。改為與其他數值欄位一致，統一經 toNumber 收斂。
+   */
+  regulation_tier_id: string | number | null
   notes: string | null
   updated_at: string | null
   feature_type: string
@@ -385,9 +402,10 @@ const EMPTY_REVIEW: MetricReview = {
  */
 function toRegulation(a: ApiAssessment): MetricRegulation {
   return {
-    threshold: toNumber(a.regulation_threshold),
+    // 目前 API 不回這個欄位（見 ApiAssessment 的註解），恆為 null
+    threshold: toNumber(a.regulation_threshold ?? null),
     scorePercent: toNumber(a.score_percent),
-    tierId: a.regulation_tier_id,
+    tierId: toNumber(a.regulation_tier_id),
     tierLabel: a.tier_label,
     tierDescription: a.tier_description,
     tierMinPercent: toNumber(a.tier_min_percent),
