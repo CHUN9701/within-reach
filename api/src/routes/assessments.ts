@@ -48,7 +48,29 @@ assessmentsRouter.get('/assessments/:id', async (req, res, next) => {
 
     const row = await withRole('anon', async (query) => {
       const { rows } = await query(
-        `SELECT a.*,
+        /*
+         * ⚠️ 逐欄列出，不用 `a.*`。
+         *
+         * 原本這裡是 `SELECT a.*`。view 擋掉了 confirmed_by 與 reviewed_by，
+         * 所以當時看起來是安全的——但 `*` 的意思是「以後 view 加什麼欄位，
+         * 這個顧客端端點就自動回什麼」。安全性變成依賴「未來沒有人往 view
+         * 加錯東西」，那不是防線，是運氣。
+         *
+         * 這與 view 本身不得使用 `SELECT *` 是同一條理由，只是往上一層。
+         */
+        `SELECT a.id,
+                a.hotspot_id,
+                a.source,
+                a.confirmed_value,
+                a.status,
+                a.notes,
+                a.updated_at,
+                a.score_percent,
+                a.regulation_tier_id,
+                a.review_status,
+                a.reviewed_at,
+                a.review_scope_version,
+                -- regulation_threshold 刻意不帶出，理由見 routes/hotels.ts
                 t.tier_label,
                 t.tier_description,
                 t.min_percent AS tier_min_percent,
