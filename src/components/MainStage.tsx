@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   BadgeCheck,
   MapPin,
   RotateCcw,
   Ruler,
+  ImagePlus,
   Search,
   Sparkles,
 } from 'lucide-react'
@@ -13,7 +14,9 @@ import { MAIN_STAGE, NAV, VIEW_MODES } from '../constants/copy'
 import type { ViewModeId } from '../constants/copy'
 import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
 import { measureFor } from '../lib/measure'
+import { ScanError, scanPhoto, toScaledDataUrl } from '../lib/aiScan'
 import type { MeasureView } from '../lib/measure'
+import { REVEAL_SWEEP_MS } from '../lib/reveal'
 import AnnotationLayer from './AnnotationLayer'
 import ConversionBar from './ConversionBar'
 import Disclaimer from './Disclaimer'
@@ -46,8 +49,63 @@ export default function MainStage({
   const [mode, setMode] = useState<ViewModeId>('route')
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null)
 
+  /*
+    揭露動效的狀態。
+
+    存的是「正在揭露哪一張照片」而不是一個布林值，`revealing` 由它衍生。
+    這樣切換照片時光帶會**自動**消失，不需要一個 effect 去同步狀態 ——
+    光帶掃的是上一張照片，換圖之後它掃過的是新照片，而待播報的統計卻是舊
+    照片的，所以必須中止。用衍生值取代 setState-in-effect 也讓 lint 保持乾淨。
+
+    `revealKey` 每完成一次總覽就 +1，AnnotationLayer 用它當標註點 key 的一部分
+    —— key 改變會讓節點重新掛載，彈入動畫因此重播。這比另開一個「正在彈入」
+    的狀態加第二個時器簡單，也不需要清理。
+  */
+  /*
+    照片初判。
+
+    使用者選的圖留在瀏覽器（object URL），**不上傳、不儲存**；只有縮圖後的
+    base64 送去做一次推論。`pendingScan` 保存那份 base64：選好圖之後畫面先顯示
+    照片但沒有標註點，等按下一鍵總覽才真的呼叫模型 —— 這樣「掃描」這個動作與
+    實際的推論對應得上，而不是先算完再放一段裝飾動畫。
+  */
+  const [localPhoto, setLocalPhoto] = useState<SpacePhoto | null>(null)
+  const [pendingScan, setPendingScan] = useState<string | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+
+  /*
+    畫面一律讀 activePhoto。本機照片存在時它優先，既有的判定、標註、側掛卡
+    全部照舊運作 —— 初判不需要另寫一套呈現。
+  */
+  const activePhoto = localPhoto ?? photo
+
+  const [revealFor, setRevealFor] = useState<string | null>(null)
+  const [revealKey, setRevealKey] = useState(0)
+  const revealTimer = useRef<number | null>(null)
+  const revealing = revealFor === activePhoto.id
+
   // 切換照片或模式時，收起既有的數據卡
-  useEffect(() => setActiveHotspotId(null), [photo.id, mode])
+  useEffect(() => setActiveHotspotId(null), [activePhoto.id, mode])
+
+  /*
+    時器回呼要判斷「結果是否還屬於當前照片」，但閉包裡拿不到最新的 photo.id，
+    所以用 ref 追蹤。在 effect 裡寫 ref 而不是渲染期間寫，避免並行渲染下的
+    重複寫入；這個 effect 不呼叫 setState，因此不觸發 set-state-in-effect。
+  */
+  const currentPhotoId = useRef(activePhoto.id)
+  useEffect(() => {
+    currentPhotoId.current = activePhoto.id
+  }, [activePhoto.id])
+
+  // 卸載時清掉時器，否則會對已卸載的元件呼叫 setState
+  useEffect(
+    () => () => {
+      if (revealTimer.current !== null) {
+        window.clearTimeout(revealTimer.current)
+      }
+    },
+    [],
+  )
 
   /**
    * 一鍵總覽：切到熱點檢視並回報這張照片各筆資料的來源分佈。
@@ -60,16 +118,141 @@ export default function MainStage({
    * 已確認／初步偵測／尚無資訊各幾筆。這是誠實可交付的行為，不會讓使用者
    * 誤以為系統剛剛做了什麼量測。
    */
-  function handleQuickScan() {
+  /**
+   * 選擇本機照片。
+   *
+   * 選好之後畫面立刻顯示照片，但**沒有標註點** —— 那些要等按下一鍵總覽才由
+   * 模型產生。先顯示照片是為了讓使用者確認選對了圖。
+   *
+   * object URL 要手動釋放，否則每選一次都留一份在記憶體裡。
+   */
+  async function handlePickPhoto(file: File) {
+    try {
+      const dataUrl = await toScaledDataUrl(file)
+      const objectUrl = URL.createObjectURL(file)
+
+      setLocalPhoto((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url)
+        return {
+          id: `local-${objectUrl.slice(-12)}`,
+          url: objectUrl,
+          spaceType: '走道',
+          caption: MAIN_STAGE.pickedPhotoCaption,
+          hotspots: [],
+        }
+      })
+      setPendingScan(dataUrl)
+      setMode('hotspots')
+      setActiveHotspotId(null)
+    } catch {
+      onNotify(MAIN_STAGE.photoReadFailed)
+    }
+  }
+
+  /** 卸載時釋放 object URL */
+  useEffect(
+    () => () => {
+      setLocalPhoto((prev) => {
+        if (prev) URL.revokeObjectURL(prev.url)
+        return null
+      })
+    },
+    [],
+  )
+
+  /**
+   * 一鍵總覽。兩條路徑：
+   *
+   * **有待初判的本機照片** —— 光帶掃描期間真的在等模型回應，掃完後標註點是
+   * 模型產生的。動效長度與推論時間取較長者，所以動畫不會在推論還沒結束時就
+   * 結束、也不會為了等動畫而延遲已經拿到的結果。
+   *
+   * **沒有** —— 把示範資料裡已有的資訊一次攤開並統計來源分佈。這個路徑
+   * 不執行任何推論。
+   */
+  async function handleQuickScan() {
+    if (revealing) return
+
     setMode('hotspots')
     setActiveHotspotId(null)
 
-    const metrics = photo.hotspots.flatMap((h) => h.metrics)
-    const count = (s: string) => metrics.filter((m) => m.source === s).length
+    if (pendingScan !== null) {
+      await runScan(pendingScan)
+      return
+    }
 
+    const metrics = activePhoto.hotspots.flatMap((h) => h.metrics)
+    const count = (s: string) => metrics.filter((m) => m.source === s).length
+    const summary =
+      `${activePhoto.hotspots.length} 個標註點／已確認 ${count('hotel_confirmed')} 項、` +
+      `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`
+
+    /*
+      減少動態偏好：直接跳到結果，不跑光帶也不延遲播報。
+      查 matchMedia 而不是只靠 CSS —— CSS 能藏住光帶，但藏不掉那 1.4 秒的等待。
+      對偏好減少動態的使用者來說，無故延遲 1.4 秒才出現結果本身就是問題。
+    */
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setRevealKey((k) => k + 1)
+      onNotify(summary)
+      return
+    }
+
+    const target = activePhoto.id
+    setRevealFor(target)
+    revealTimer.current = window.setTimeout(() => {
+      revealTimer.current = null
+      // 中途換過照片：這次的統計已經不是畫面上那張照片的，不播報
+      if (currentPhotoId.current !== target) return
+      setRevealFor(null)
+      setRevealKey((k) => k + 1)
+      /*
+        播報排在光帶之後：快訊說「3 個標註點」時，畫面上那 3 個點必須已經在
+        彈出。先播報後顯示會讓螢幕閱讀器使用者與視覺使用者看到不同步的狀態。
+      */
+      onNotify(summary)
+    }, REVEAL_SWEEP_MS)
+  }
+
+  /**
+   * 執行一次初判。
+   *
+   * 動效與推論並行，取較長者：`Promise.allSettled` 讓光帶至少走完一趟，
+   * 同時不會為了湊時間而延遲已經回來的結果。減少動態偏好下不跑光帶，
+   * 但仍要等推論 —— 那個等待是真的在做事，不是裝飾。
+   */
+  async function runScan(dataUrl: string) {
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const target = activePhoto.id
+    if (!reduce) setRevealFor(target)
+
+    const [scan] = await Promise.allSettled([
+      scanPhoto(dataUrl, activePhoto.url),
+      reduce
+        ? Promise.resolve()
+        : new Promise((r) => window.setTimeout(r, REVEAL_SWEEP_MS)),
+    ])
+
+    setRevealFor(null)
+
+    if (scan.status === 'rejected') {
+      const reason: unknown = scan.reason
+      onNotify(
+        reason instanceof ScanError ? reason.message : MAIN_STAGE.scanFailed,
+      )
+      return
+    }
+
+    const result = scan.value
+    setLocalPhoto(result.photo)
+    setPendingScan(null)
+    setRevealKey((k) => k + 1)
+
+    const n = result.photo.hotspots.length
     onNotify(
-      `${photo.hotspots.length} 個標註點／已確認 ${count('hotel_confirmed')} 項、` +
-        `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`,
+      n === 0
+        ? MAIN_STAGE.scanFoundNothing
+        : `${MAIN_STAGE.scanFoundPrefix}${n}${MAIN_STAGE.scanFoundSuffix}`,
     )
   }
 
@@ -120,22 +303,24 @@ export default function MainStage({
         <div className="flex min-h-[320px] min-w-0 flex-1 flex-col gap-3 lg:min-h-0">
           <div className="relative min-h-0 flex-1 overflow-hidden rounded-3xl bg-neutral-200 ring-1 ring-white/60">
             <img
-              key={photo.id}
-              src={photo.url}
-              alt={`${hotel.name} ${photo.caption}`}
+              key={activePhoto.id}
+              src={activePhoto.url}
+              alt={`${hotel.name} ${activePhoto.caption}`}
               className="mono-img h-full w-full animate-fade-in object-cover"
             />
             <AnnotationLayer
-              photo={photo}
+              photo={activePhoto}
               mode={mode}
               activeHotspotId={activeHotspotId}
               onSelectHotspot={setActiveHotspotId}
+              revealing={revealing}
+              revealKey={revealKey}
             />
 
             {/* 空間類型 */}
             <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2">
               <span className="rounded-full bg-black/55 px-3 py-1 text-[11px] font-light text-white backdrop-blur-sm">
-                {photo.spaceType}｜{photo.caption}
+                {activePhoto.spaceType}｜{activePhoto.caption}
               </span>
             </div>
 
@@ -189,7 +374,7 @@ export default function MainStage({
               <FilmstripThumb
                 key={item.id}
                 photo={item}
-                active={item.id === photo.id}
+                active={localPhoto === null && item.id === photo.id}
                 onSelect={onSelectPhoto}
                 className="w-[104px]"
               />
@@ -220,10 +405,39 @@ export default function MainStage({
               hover 上移 2px、按下縮到 0.99。實作在 glass-button utility 裡，
               所以全站的玻璃按鈕行為一致。
             */}
+            {/*
+              選擇本機照片。隱藏原生 input 而用按鈕代理：原生檔案輸入無法套用
+              玻璃樣式，但仍要保留它 —— 它承載鍵盤與輔助技術的可及性，
+              自己刻一個 div 會失去那些行為。
+            */}
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                const file = e.target.files?.[0]
+                // 清掉 value，選同一個檔案第二次仍會觸發 change
+                e.target.value = ''
+                if (file) void handlePickPhoto(file)
+              }}
+            />
             <button
               type="button"
-              onClick={handleQuickScan}
-              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900"
+              onClick={() => fileInput.current?.click()}
+              disabled={revealing}
+              className="glass-button inline-flex items-center gap-2 px-5 py-2.5 text-[13px] font-light text-ink-800 disabled:cursor-default disabled:opacity-70"
+            >
+              <ImagePlus className="h-4 w-4 text-ink-600" strokeWidth={1.75} />
+              {MAIN_STAGE.pickPhotoLabel}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleQuickScan()}
+              disabled={revealing}
+              aria-busy={revealing}
+              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900 disabled:cursor-default disabled:opacity-70"
             >
               <Sparkles className="h-4 w-4 text-brand-700" strokeWidth={2} />
               {MAIN_STAGE.quickScanLabel}
