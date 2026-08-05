@@ -120,6 +120,68 @@ BEGIN
 END $$;
 
 
+-- ------------------------------------------------------------
+-- 測試 1b：審核維度的欄位隔離（T007）
+--
+-- 以 pg_catalog 查詢，不用 information_schema。
+--
+-- 憲章技術約束明訂這一點，理由在這裡格外要緊：information_schema 會**依
+-- 查詢者的權限過濾**。若這段在權限不足的角色下執行，它會回 0 列，於是
+-- 「找不到外洩欄位」——測試通過，但通過的原因是它什麼都看不到。
+--
+-- 一個在最該報警時最容易靜默通過的檢查，正是本專案已經栽過的那種跟頭。
+-- 上面既有的三段仍用 information_schema，執行時機在 SET ROLE 之前所以
+-- 目前有效，但同樣該遷移——已記入 tasks.md 的後續項目。
+-- ------------------------------------------------------------
+DO $$
+DECLARE
+  missing text;
+  leaked text;
+BEGIN
+  -- 必須帶出：顧客要能分辨已審核／未審核（FR-013），並得知審核涵蓋的
+  -- 範圍（FR-021）。少了 review_scope_version，顧客只知道「審過了」而
+  -- 不知道審了什麼——FR-021 明訂那視為違反 FR-017。
+  SELECT string_agg(c.expected, '、')
+    INTO missing
+    FROM (VALUES ('review_status'), ('reviewed_at'), ('review_scope_version'))
+         AS c(expected)
+   WHERE NOT EXISTS (
+     SELECT 1
+       FROM pg_catalog.pg_attribute a
+       JOIN pg_catalog.pg_class cl ON cl.oid = a.attrelid
+       JOIN pg_catalog.pg_namespace n ON n.oid = cl.relnamespace
+      WHERE n.nspname = 'public'
+        AND cl.relname = 'public_assessments'
+        AND a.attname = c.expected
+        AND a.attnum > 0
+        AND NOT a.attisdropped
+   );
+
+  IF missing IS NOT NULL THEN
+    RAISE EXCEPTION '斷言失敗：public_assessments 缺少審核維度欄位 —— %（FR-013、FR-021）', missing;
+  END IF;
+  RAISE NOTICE '✓ public_assessments 帶出 review_status / reviewed_at / review_scope_version';
+
+  -- 必須不帶出：reviewed_by 是「哪一位員工審核的」，屬個資。
+  -- 與 confirmed_by 同一個理由，顧客不需要也不該知道。
+  SELECT string_agg(a.attname, '、')
+    INTO leaked
+    FROM pg_catalog.pg_attribute a
+    JOIN pg_catalog.pg_class cl ON cl.oid = a.attrelid
+    JOIN pg_catalog.pg_namespace n ON n.oid = cl.relnamespace
+   WHERE n.nspname = 'public'
+     AND cl.relname = 'public_assessments'
+     AND a.attname IN ('reviewed_by', 'confirmed_by')
+     AND a.attnum > 0
+     AND NOT a.attisdropped;
+
+  IF leaked IS NOT NULL THEN
+    RAISE EXCEPTION '斷言失敗：public_assessments 外洩個資欄位 —— %', leaked;
+  END IF;
+  RAISE NOTICE '✓ public_assessments 未帶出 reviewed_by 與 confirmed_by';
+END $$;
+
+
 DO $$ BEGIN RAISE NOTICE ''; END $$;
 DO $$ BEGIN RAISE NOTICE '===== 測試 2：anon（未登入顧客）====='; END $$;
 SET ROLE anon;
@@ -136,6 +198,71 @@ SELECT pg_temp.expect_count(count(*), 1, 'anon 可見照片') FROM public_space_
 DO $$ BEGIN RAISE NOTICE '可見的評估（預期只有 A 的 1 筆）：'; END $$;
 SELECT source, status FROM public_assessments;
 SELECT pg_temp.expect_count(count(*), 1, 'anon 可見評估') FROM public_assessments;
+
+-- 審核維度的實際讀取（T007）。
+--
+-- 上面測試 1b 驗的是 view 的欄位清單，這裡驗的是 anon 這個角色真的讀得到
+-- 值。兩者不能互相取代：欄位存在於 view 但 GRANT 沒給，一樣拿不到。
+DO $$ BEGIN RAISE NOTICE 'anon 讀取審核維度（預期 review_status 有值，且為 unreviewed）：'; END $$;
+SELECT review_status, review_scope_version FROM public_assessments;
+SELECT pg_temp.expect_count(count(*), 1, 'anon 讀得到 review_status')
+  FROM public_assessments WHERE review_status IS NOT NULL;
+
+-- 既有列的預設值必須是 unreviewed。
+-- 這一條看似瑣碎，但它守的是 migration 的相容性承諾：既有資料確實未經
+-- 平台審核，預設值寫錯（例如寫成 reviewed）就是憑空宣稱平台審過了。
+SELECT pg_temp.expect_count(count(*), 1, 'anon 看到的既有評估為 unreviewed')
+  FROM public_assessments WHERE review_status = 'unreviewed';
+
+-- audit_log 的隔離（T007）。
+--
+-- ⚠️ 這裡刻意**不用**「PERFORM 一下、接 insufficient_privilege」的寫法。
+--
+-- 反向驗證時發現那種寫法會因為錯的理由通過：即使把 audit_log 的 SELECT
+-- 權限 GRANT 給 anon，斷言仍然「通過」——因為 RLS policy 求值時要呼叫
+-- public.current_user_role()，而 anon 對該函式沒有 EXECUTE，於是照樣拋
+-- insufficient_privilege。錯誤碼一樣，來源完全不同。
+--
+-- 也就是說那個斷言驗的是「有某種權限不足」，不是「表權限已被收回」。
+-- 它在最該報警的情境下（表權限被誤放開）依然是綠的。
+--
+-- 本專案的三次事故有兩次是同一個病：一份無論如何都會通過的測試。
+-- 改為直接斷言權限本身，那是可證偽的。
+DO $$
+BEGIN
+  IF has_table_privilege('anon', 'public.audit_log', 'SELECT') THEN
+    RAISE EXCEPTION '斷言失敗：anon 具有 audit_log 的 SELECT 權限 —— 變更歷程含每一次變更的變更者身分，屬個資，且 FR-010 要求歷程不可被顧客端觸及';
+  END IF;
+  RAISE NOTICE '✓ anon 無 audit_log 的 SELECT 權限';
+
+  -- authenticated **有** SELECT，這是刻意的：audit_log_select_own policy
+  -- 讓飯店管理員讀自己飯店的稽核紀錄，audit_log_select_ops 讓營運端讀全部。
+  -- 後端以 withRole('authenticated') 查詢，由 RLS 逐列篩選，而不是用
+  -- service_role 繞過 RLS——後者一旦端點的過濾條件寫錯就是全洩。
+  --
+  -- ⚠️ 因此 authenticated 的隔離**完全依賴 RLS 有開且 FORCE**。
+  -- 少了任何一個，這個角色就讀得到全部稽核紀錄。以下斷言守的就是這件事。
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_catalog.pg_class c
+      JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+     WHERE n.nspname = 'public' AND c.relname = 'audit_log'
+       AND c.relrowsecurity AND c.relforcerowsecurity
+  ) THEN
+    RAISE EXCEPTION '斷言失敗：audit_log 未同時啟用 ROW LEVEL SECURITY 與 FORCE —— authenticated 有本表的 SELECT 權限，隔離完全依賴 RLS';
+  END IF;
+  RAISE NOTICE '✓ audit_log 的 RLS 已啟用且 FORCE（authenticated 的隔離依賴於此）';
+END $$;
+
+-- 行為面另外驗一次：即使權限設定正確，也要確認實際讀取確實被擋。
+-- 兩者互補——上面驗的是宣告，這裡驗的是執行。
+DO $$ BEGIN RAISE NOTICE '直接讀 audit_log（預期被拒）：'; END $$;
+DO $$
+BEGIN
+  PERFORM 1 FROM audit_log LIMIT 1;
+  RAISE EXCEPTION '斷言失敗：anon 竟然讀得到 audit_log';
+EXCEPTION WHEN insufficient_privilege THEN
+  RAISE NOTICE '✓ anon 實際讀取 audit_log 被拒';
+END $$;
 
 -- 這兩個 DO 區塊原本在洩漏發生時只 RAISE NOTICE，腳本照樣跑完、照樣算通過。
 -- 與註解式預期同一個病：失敗不會讓任何東西變紅。改為 RAISE EXCEPTION。

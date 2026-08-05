@@ -76,16 +76,44 @@ PostgreSQL client，`run-sql.mjs` 用 repo 既有的 `pg` 相依執行，Mac 也
 | 3 | `migration_add_accessibility_friendliness_score.sql` | 建 `regulation_standard_tiers` 級距表，新增整體評分項目，`assessments` 加 `score_percent` / `regulation_tier_id`，建 `assessment_results_with_tier` view |
 | 4 | `rls_and_public_views.sql` | 六張表啟用 RLS、`REVOKE` anon/authenticated 對底層表的權限、建立 `public_hotels` / `public_space_photos` / `public_hotspots` / `public_assessments` 四個欄位受限 view |
 
-本機開發另需依序執行 `db/local/` 的兩份（不屬於正式環境）：
+本機開發另需執行 `db/local/` 的兩份（不屬於正式環境）：
 
-| # | 檔案 | 內容 |
+| 順序 | 檔案 | 內容 |
 | --- | --- | --- |
-| — | `local/auth_stub.sql` | `auth.users` 與 `auth.uid()` 的替代實作（約 20 行）。純 PostgreSQL 沒有 Supabase 的 `auth` schema，少了這份第 4 份會失敗 |
-| — | `local/seed_dev.sql` | 開發用資料 |
+| **第 0 份之前** | `local/auth_stub.sql` | `auth.users` 與 `auth.uid()` 的替代實作。純 PostgreSQL 沒有 Supabase 的 `auth` schema |
+| 第 4 份之後 | `local/seed_dev.sql` | 開發用資料 |
 
-第 0 份必須最先跑：第 2 份要 `ALTER TABLE hotspots`、第 3 份要
+⚠️ **`auth_stub.sql` 必須在 `base_schema.sql` 之前跑，不是第 4 份之前。**
+本文件原本寫「少了這份第 4 份會失敗」，那是 `users.id` 改為
+`REFERENCES auth.users(id)` 之前的舊狀況。現在 `base_schema.sql` 第 68 行
+就參照 `auth.users`，少了替身會在**第 0 份**就中止：
+
+```
+psql:db/migrations/base_schema.sql:68: ERROR:  schema "auth" does not exist
+```
+
+`auth_stub.sql` 檔頭自己列的順序才是對的。已於 2026-08-05 在 Windows +
+PostgreSQL 17.10 上實測確認。
+
+第 0 份必須在其餘四份之前：第 2 份要 `ALTER TABLE hotspots`、第 3 份要
 `ALTER TABLE assessments`，兩張表都由第 0 份建立。第 1 份自我完備，
 順序上放第 0 份之後只是為了讓第 2 份能接著跑。
+
+### ⚠️ `rls_test.sql` 必須在**沒有 `seed_dev.sql`** 的庫上跑
+
+`rls_test.sql` 的斷言是**絕對筆數**（「anon 可見飯店預期 1 筆」），而不是
+只數自己建的測試資料。庫裡若已有 `seed_dev.sql` 的飯店，第一條斷言就會失敗：
+
+```
+❌ 斷言失敗：anon 可見飯店 —— 預期 1 筆，實際 3 筆
+```
+
+**這是測試的隔離性不足，不是 RLS 有問題。** 建庫後先跑 `rls_test.sql`
+（它自己 `ROLLBACK`，不留資料），再跑 `seed_dev.sql`。
+
+⚠️ T040 要把這份腳本納入 CI，屆時必須確保 CI 的資料庫是乾淨的，
+否則會得到一個**永遠失敗**的測試——那和「永遠通過」一樣沒有價值。
+更根本的修法是把斷言改為只數測試自身建立的資料，但那是另一次變更。
 
 第 4 份必須**最後**跑：它 `REVOKE` 掉底層表的權限並建立 view，而 view 的
 欄位清單依賴前面三份把欄位都加齊。先跑會少掉 `score_percent` 等欄位，

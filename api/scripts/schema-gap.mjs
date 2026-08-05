@@ -8,10 +8,11 @@
  * 前端在任何情況下都拿不到（那通常是刻意的，例如 AI 估算值）。
  */
 import pg from 'pg'
+import { sslFor } from './lib/pg-ssl.mjs'
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: sslFor(process.env.DATABASE_URL),
 })
 
 const VIEW_OF = {

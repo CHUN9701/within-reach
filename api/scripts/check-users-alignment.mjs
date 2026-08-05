@@ -14,10 +14,11 @@
  * 這支查的是實際資料的對齊狀況，不是 schema 宣告。
  */
 import pg from 'pg'
+import { sslFor } from './lib/pg-ssl.mjs'
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: sslFor(process.env.DATABASE_URL),
 })
 
 try {
