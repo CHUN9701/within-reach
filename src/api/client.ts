@@ -15,9 +15,12 @@
  */
 
 import type { SpaceType } from '../constants/copy'
-import type {
-  AssessmentSource,
-  AssessmentStatus,
+import {
+  ASSESSMENT_SOURCES,
+  ASSESSMENT_STATUSES,
+  hasDisplayableValue,
+  type AssessmentSource,
+  type AssessmentStatus,
 } from '../constants/assessment'
 import type { Hotel, Hotspot, Metric, SpacePhoto } from '../data/hotels'
 
@@ -64,8 +67,19 @@ interface ApiHotelDetail extends ApiHotel {
 interface ApiAssessment {
   id: string
   hotspot_id: string
-  source: AssessmentSource
-  status: AssessmentStatus
+  /**
+   * ⚠️ 刻意宣告為 `string` 而不是 `AssessmentSource` / `AssessmentStatus`。
+   *
+   * 這兩個欄位的合法值由**資料庫的 CHECK 約束**決定，不是由前端決定。
+   * 宣告成聯集型別等於向 TypeScript 保證「後端只會送這幾個值」——那是一句
+   * 前端無法兌現的保證，而它換來的不是安全，是把執行期的未知值偽裝成
+   * 已知值、一路帶進查表，直到 `SOURCE_DISPLAY_STYLE[source]` 取出 undefined
+   * 才炸開（`source` 改名造成顧客端白畫面就是這樣來的）。
+   *
+   * 邊界處收窄一次，之後才敢當成聯集用。見 toStatus / toSource。
+   */
+  source: string
+  status: string
   confirmed_value: string | number | null
   regulation_threshold: string | number | null
   score_percent: string | number | null
@@ -201,6 +215,49 @@ function formatValue(
   return `${rounded}${meta?.unit ?? ''}`
 }
 
+/* ------------------------------------------------------------------ *
+ * 落差 5：後端的合法值集合會比前端認得的更大
+ * ------------------------------------------------------------------ */
+
+/**
+ * 判定狀態收窄。**未認得的值一律當成 `pending_review`（尚未判定），
+ * 並照常呈現該項目——不得整筆隱藏。**
+ * （contracts/customer-api.md「status 的第四種值」，T013）
+ *
+ * 這條規則的用途是「舊前端遇到新後端」。第四態 `beyond_reference`
+ * （超出參考範圍）上線時，尚未更新的前端就是靠這裡不炸掉：該項目仍然
+ * 出現在畫面上，只是暫時標成「尚未判定」，而不是整筆消失。
+ *
+ * 為什麼降級成「尚未判定」而不是猜一個較接近的狀態：猜錯的方向只有兩種，
+ * 一種讓不合規的項目看起來沒事，一種讓合規的項目被指為有問題，兩種都比
+ * 誠實說「還沒判定」更糟（憲章原則 V）。
+ *
+ * ⚠️ 資料整筆消失是最壞的失敗模式：畫面看起來完好，沒有任何錯誤提示，
+ * 顧客不會知道有一項無障礙資訊沒被顯示出來。寧可標示不精確，不可靜默丟失。
+ */
+function toStatus(raw: string): AssessmentStatus {
+  return (ASSESSMENT_STATUSES as readonly string[]).includes(raw)
+    ? (raw as AssessmentStatus)
+    : 'pending_review'
+}
+
+/**
+ * 資料來源收窄。未認得的值降級為 `unverified`（尚無資訊）。
+ *
+ * 契約只明文規定了 `status` 的降級規則，但 `source` 的風險更高：它是
+ * SOURCE_DISPLAY_STYLE 的查表鍵，未認得的值會取出 undefined，接著在存取
+ * `.label` 時整頁白畫面——這是已經發生過的事故，不是假設。
+ *
+ * 降級到 `unverified` 同時也是安全的方向：該層級本來就 MUST NOT 顯示數值
+ * （憲章原則 V），所以來源不明時不會有任何數值被當成可信資料呈現。
+ * 反過來若降級到 `hotel_confirmed`，等於替一筆來路不明的資料背書。
+ */
+function toSource(raw: string): AssessmentSource {
+  return (ASSESSMENT_SOURCES as readonly string[]).includes(raw)
+    ? (raw as AssessmentSource)
+    : 'unverified'
+}
+
 /**
  * 沒有任何評估項目的熱點所用的空判定——每一格都是 null，即「尚未評分」。
  * 不寫成 0，理由見 MetricRegulation 的註解。
@@ -330,13 +387,26 @@ export async function fetchHotel(id: string): Promise<Hotel> {
   const photos: SpacePhoto[] = detail.photos.map((p) => {
     const hotspots: Hotspot[] = p.hotspots.map((hs) => {
       const assessments = byHotspot.get(hs.id) ?? []
-      const metrics: EnrichedMetric[] = assessments.map((a) => ({
-        name: FEATURE_META[a.feature_type]?.label ?? a.feature_type,
-        value: formatValue(a.feature_type, a.confirmed_value),
-        status: a.status,
-        source: a.source,
-        regulation: toRegulation(a),
-      }))
+      const metrics: EnrichedMetric[] = assessments.map((a) => {
+        const source = toSource(a.source)
+        return {
+          name: FEATURE_META[a.feature_type]?.label ?? a.feature_type,
+          /*
+           * 憲章原則 V：source 為 unverified 時 MUST NOT 顯示數值，
+           * Metric.value 的註解也載明此時必為 undefined。
+           *
+           * 這一步在降級之後才顯得必要：未認得的來源會落到 unverified，
+           * 若仍照樣帶上數值，一筆來路不明的數字就會頂著「尚無資訊」的
+           * 樣式照常顯示——那正好是原則 II 要擋的「估算值當事實」。
+           */
+          value: hasDisplayableValue(source)
+            ? formatValue(a.feature_type, a.confirmed_value)
+            : undefined,
+          status: toStatus(a.status),
+          source,
+          regulation: toRegulation(a),
+        }
+      })
 
       // 沒有評估項目的熱點仍要顯示，標為尚無資訊而不是直接消失——
       // 誠實表態，不硬猜（企劃書 1.3 節）
