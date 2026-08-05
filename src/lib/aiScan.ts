@@ -17,6 +17,7 @@
 
 import type { Hotspot, Metric, SpacePhoto } from '../data/hotels'
 import type { SpaceType } from '../constants/copy'
+import { MAIN_STAGE } from '../constants/copy'
 import { SPACE_TYPE_ZH } from '../api/client'
 
 /** 送去初判前先縮到這個長邊。手機直出照片動輒 4–8MB，函式端上限是 4MB */
@@ -164,7 +165,8 @@ function toSpacePhoto(data: AnalyzeResponse, objectUrl: string): SpacePhoto {
     id: `ai-scan-${objectUrl.slice(-12)}`,
     url: objectUrl,
     spaceType,
-    caption: spaceType,
+    // 不用 spaceType —— 膠囊已經顯示它，重複會變成「浴室｜浴室」
+    caption: MAIN_STAGE.scannedCaption,
     hotspots,
   }
 }
