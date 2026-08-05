@@ -10,8 +10,18 @@ import MainStage from './components/MainStage'
 import HotelSidebar, { HotelStrip } from './components/HotelSidebar'
 import FloatingWidget from './components/FloatingWidget'
 import Toast from './components/Toast'
+import AdminApp from './admin/AdminApp'
+import { useAdminRoute } from './admin/useAdminRoute'
 
 export default function App() {
+  /*
+    後台以 hash 路由掛在同一個 bundle 下（`#/admin`）。用 hash 而非路徑，
+    是因為 Vercel 的靜態部署沒有設 SPA rewrite，直接開 `/admin` 會 404。
+    route 為 null 代表不在後台，照常渲染顧客端。
+  */
+  const { route: adminRoute, navigate: adminNavigate, exit: adminExit } =
+    useAdminRoute()
+
   const {
     hotels,
     filteredHotels,
@@ -33,6 +43,20 @@ export default function App() {
 
   const notify = useCallback((message: string) => setToast(message), [])
   const dismissToast = useCallback(() => setToast(null), [])
+
+  /*
+    所有 hook 都已在上方無條件呼叫完畢，這裡才分流——提前 return 會違反
+    hook 規則（顧客端的 hook 在後台路由下就不會被呼叫，順序即改變）。
+  */
+  if (adminRoute !== null) {
+    return (
+      <AdminApp
+        route={adminRoute}
+        onNavigate={adminNavigate}
+        onExit={adminExit}
+      />
+    )
+  }
 
   return (
     <div className="relative min-h-screen overflow-x-hidden">

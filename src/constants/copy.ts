@@ -281,6 +281,96 @@ export const WIDGET = {
   embedNote: '此元件可嵌入飯店官網',
 } as const
 
+/**
+ * 飯店管理後台。
+ *
+ * 後台是給飯店員工用的，不是顧客介面，因此語氣是操作導向而非行銷導向。
+ * 但**判定狀態的措辭仍受同一套限制**——後台顯示的「符合參考門檻」最終會
+ * 變成顧客端看到的東西，不可在這裡改口為「合格」「通過」。
+ */
+export const ADMIN = {
+  title: '飯店管理後台',
+  /** 未接真實 API 時的明示標示，避免把示範資料當成真實資料 */
+  mockBadge: '示範資料',
+  mockNote: '後台端點尚未上線，目前顯示的是示範資料，填寫不會真的寫入。',
+
+  nav: {
+    dashboard: '總覽',
+    pending: '待填資料',
+    upload: '上傳照片',
+    consent: '公開設定',
+  },
+
+  dashboard: {
+    totalLabel: '空間資訊項目',
+    confirmedLabel: '已確認',
+    pendingLabel: '待填',
+    lastUpdatedLabel: '上次更新',
+    /** last_updated_at 為 null 時顯示這個，不可顯示 Invalid Date */
+    lastUpdatedUnknown: '尚無紀錄',
+    lastUpdatedNote: '更新時間欄位尚未啟用，暫時無法顯示。',
+  },
+
+  pending: {
+    title: '待填資料',
+    subtitle: '這些項目尚無可信來源，填入實際量測值後會標示為「飯店已確認」。',
+    emptyLabel: '目前沒有待填項目',
+    valueLabel: '實際量測值',
+    /*
+     * 已移除 `referenceLabel: '參考門檻'`。
+     *
+     * 它唯一的用途是替 regulation_threshold 的數值加標題，而該欄位已依
+     * owner 裁決自 API 移除（未經法務核對的法規門檻不得對外，飯店端也是
+     * 對外）。標題留著只會誘使下一個人再把數字接回來。
+     *
+     * 要在後台表達判定，用 status；要表達級距，用 tier_label。
+     */
+    saveLabel: '儲存',
+    savingLabel: '儲存中…',
+    clearLabel: '撤回此值',
+    /** 撤回會讓該項退回「尚無資訊」，要讓使用者知道後果 */
+    clearHint: '撤回後這個項目會回到待填狀態，顧客端不再顯示數值。',
+  },
+
+  upload: {
+    title: '上傳空間照片',
+    fileLabel: '選擇照片',
+    spaceTypeLabel: '空間類型',
+    /**
+     * ⚠️ 企劃書 3.2.4 節：不趁上傳時問就永遠補不回來。
+     * 必須是明確的二選一，不可有預設值。
+     */
+    referenceObjectLabel: '照片中是否有已知尺寸的參考物？',
+    referenceObjectHint:
+      '例如信用卡、A4 紙、捲尺。日後要從照片推算尺寸時需要它校正比例，事後無法補問。',
+    referenceObjectYes: '有',
+    referenceObjectNo: '沒有',
+    referenceObjectRequired: '請選擇是否有參考物，這一項不能略過。',
+    submitLabel: '上傳',
+  },
+
+  consent: {
+    title: '公開設定',
+    /**
+     * ⚠️ 不可預設勾選。這個開關直接決定資料會不會對顧客公開，
+     * 預設勾選等同於代替飯店做了同意的意思表示。
+     */
+    checkboxLabel: '同意將本飯店的可及性空間資訊公開於顧客端',
+    description:
+      '未同意前，本飯店不會出現在任何顧客端頁面。同意後可隨時取消，取消後立即停止顯示。',
+    onLabel: '已同意公開',
+    offLabel: '未同意公開',
+    saveLabel: '儲存設定',
+  },
+
+  /** 契約 0.1：404 不代表資料不存在，UI 只能說無法取得 */
+  errorUnavailable: '無法取得資料',
+  errorAuth: '沒有存取權限',
+  errorGeneric: '發生錯誤，請稍後再試',
+  retryLabel: '重新載入',
+  loadingLabel: '載入中…',
+} as const
+
 export const A11Y_TAGS = ['孝親友善', '推車友善', '樂齡防滑'] as const
 export type A11yTag = (typeof A11Y_TAGS)[number]
 
