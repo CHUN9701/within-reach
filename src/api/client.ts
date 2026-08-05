@@ -56,6 +56,11 @@ interface ApiHotelDetail extends ApiHotel {
   photos: ApiPhoto[]
 }
 
+/**
+ * 欄位順序刻意對齊 api/src/routes/hotels.ts 的 SELECT，方便逐項比對。
+ * tier_* 四個來自 `LEFT JOIN regulation_standard_tiers`——沒有對應級距時
+ * 整組都是 null，這個「全有或全無」是判讀的依據，見 MetricRegulation.tierId。
+ */
 interface ApiAssessment {
   id: string
   hotspot_id: string
@@ -66,12 +71,63 @@ interface ApiAssessment {
   score_percent: string | number | null
   regulation_tier_id: number | null
   notes: string | null
+  updated_at: string | null
   feature_type: string
   x_coord: number | null
   y_coord: number | null
   photo_id: string
   space_type: string
   tier_label: string | null
+  tier_description: string | null
+  tier_min_percent: string | number | null
+  tier_max_percent: string | number | null
+}
+
+/**
+ * 一筆評估的法規判定脈絡。
+ *
+ * API 一直都有回這些欄位，但轉換層原本只取 name/value/status/source 四個，
+ * 其餘在這一層被丟掉——資料庫有、API 有、瀏覽器也收到了，只是沒送到元件。
+ * 這是級距 UI 與「法規門檻＋備註」兩項顯示所需的全部資料。
+ *
+ * 數值一律保留原始數字、不在這裡組字串：帶單位的顯示字串由顯示層決定
+ * （同 Metric.value 的註記）。缺值一律是 null，不用 0 頂替——
+ * 0 在這裡是合法的量測值，拿它當「沒有」會讓兩種狀態無法分辨。
+ */
+export interface MetricRegulation {
+  /** 法規門檻原始值。單位同 FEATURE_META[featureType].unit */
+  threshold: number | null
+  /** 實測值相對門檻的百分比 */
+  scorePercent: number | null
+  /**
+   * 級距 ID。**null 代表尚未評分**，此時 tierLabel 等四個欄位同樣是 null。
+   *
+   * 顯示層必須把 null 呈現為「尚未評分」，不可退回「不符合」——
+   * 「還沒評」與「評過但沒過」是兩件事，混為一談會變成對飯店的不實指控。
+   */
+  tierId: number | null
+  tierLabel: string | null
+  tierDescription: string | null
+  tierMinPercent: number | null
+  tierMaxPercent: number | null
+  /** 評估備註，人工填寫 */
+  notes: string | null
+  /** 最後更新時間（ISO 字串），供顯示「資料何時更新」 */
+  updatedAt: string | null
+}
+
+/**
+ * Metric 加上法規判定脈絡。
+ *
+ * 為什麼不直接把這些欄位加進 `Metric`：`Metric` 定義在 src/data/hotels.ts，
+ * 屬於 M 的領域，跨領域改動需要先協調（已回報 W1 待裁決）。
+ *
+ * `EnrichedMetric` 可直接指派給 `Metric`（結構型別），所以現在就能讓資料
+ * 完整流到元件、不再於轉換層被丟棄。M 要消費時只需在 `Metric` 加一行
+ * `regulation?: MetricRegulation`（自本檔匯入），這裡的邏輯不必動。
+ */
+export interface EnrichedMetric extends Metric {
+  regulation: MetricRegulation
 }
 
 /* ------------------------------------------------------------------ *
@@ -143,6 +199,43 @@ function formatValue(
   }
   const rounded = Math.round(n * 10) / 10
   return `${rounded}${meta?.unit ?? ''}`
+}
+
+/**
+ * 沒有任何評估項目的熱點所用的空判定——每一格都是 null，即「尚未評分」。
+ * 不寫成 0，理由見 MetricRegulation 的註解。
+ */
+const EMPTY_REGULATION: MetricRegulation = {
+  threshold: null,
+  scorePercent: null,
+  tierId: null,
+  tierLabel: null,
+  tierDescription: null,
+  tierMinPercent: null,
+  tierMaxPercent: null,
+  notes: null,
+  updatedAt: null,
+}
+
+/**
+ * 抽出法規判定脈絡。
+ *
+ * 刻意不做「tier_id 有值就一定有 label」之類的推補：LEFT JOIN 沒中時整組
+ * 都是 null，原樣傳下去讓顯示層依 tierId 判斷「尚未評分」。在這裡補預設值
+ * 會把「沒評過」偽裝成評過。
+ */
+function toRegulation(a: ApiAssessment): MetricRegulation {
+  return {
+    threshold: toNumber(a.regulation_threshold),
+    scorePercent: toNumber(a.score_percent),
+    tierId: a.regulation_tier_id,
+    tierLabel: a.tier_label,
+    tierDescription: a.tier_description,
+    tierMinPercent: toNumber(a.tier_min_percent),
+    tierMaxPercent: toNumber(a.tier_max_percent),
+    notes: a.notes,
+    updatedAt: a.updated_at,
+  }
 }
 
 /* ------------------------------------------------------------------ *
@@ -237,30 +330,33 @@ export async function fetchHotel(id: string): Promise<Hotel> {
   const photos: SpacePhoto[] = detail.photos.map((p) => {
     const hotspots: Hotspot[] = p.hotspots.map((hs) => {
       const assessments = byHotspot.get(hs.id) ?? []
-      const metrics: Metric[] = assessments.map((a) => ({
+      const metrics: EnrichedMetric[] = assessments.map((a) => ({
         name: FEATURE_META[a.feature_type]?.label ?? a.feature_type,
         value: formatValue(a.feature_type, a.confirmed_value),
         status: a.status,
         source: a.source,
+        regulation: toRegulation(a),
       }))
+
+      // 沒有評估項目的熱點仍要顯示，標為尚無資訊而不是直接消失——
+      // 誠實表態，不硬猜（企劃書 1.3 節）
+      const placeholder: EnrichedMetric[] = [
+        {
+          name: FEATURE_META[hs.feature_type]?.label ?? hs.feature_type,
+          status: 'pending_review',
+          source: 'unverified',
+          regulation: EMPTY_REGULATION,
+        },
+      ]
 
       return {
         id: hs.id,
         x: normalizeCoord(hs.x_coord),
         y: normalizeCoord(hs.y_coord),
         label: FEATURE_META[hs.feature_type]?.label ?? hs.feature_type,
-        // 沒有評估項目的熱點仍要顯示，標為尚無資訊而不是直接消失——
-        // 誠實表態，不硬猜（企劃書 1.3 節）
-        metrics:
-          metrics.length > 0
-            ? metrics
-            : [
-                {
-                  name: FEATURE_META[hs.feature_type]?.label ?? hs.feature_type,
-                  status: 'pending_review',
-                  source: 'unverified',
-                },
-              ],
+        // 先存進具名變數再指派：EnrichedMetric[] 可指派給 Metric[]，
+        // 但若直接寫成物件字面值，regulation 會觸發 TS 的多餘屬性檢查
+        metrics: metrics.length > 0 ? metrics : placeholder,
       }
     })
 
