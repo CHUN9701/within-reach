@@ -3,6 +3,8 @@ import { Flag, MapPin, Ruler } from 'lucide-react'
 import type { SpacePhoto } from '../data/hotels'
 import type { ViewModeId } from '../constants/copy'
 import { MAIN_STAGE } from '../constants/copy'
+import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
+import { measureFor } from '../lib/measure'
 import HotspotPopover from './HotspotPopover'
 import { ThresholdProfile } from './MicroDiagrams'
 
@@ -16,7 +18,9 @@ interface Props {
 }
 
 /** 由 path d 字串取出起點與終點座標（資料皆為 0-100 座標空間） */
-function pathEnds(d?: string): { start: [number, number]; end: [number, number] } | null {
+function pathEnds(
+  d?: string,
+): { start: [number, number]; end: [number, number] } | null {
   if (!d) return null
   const pairs = d.match(/-?\d+(?:\.\d+)?,-?\d+(?:\.\d+)?/g)
   if (!pairs || pairs.length < 2) return null
@@ -36,7 +40,15 @@ export default function AnnotationLayer({
   const ends = pathEnds(photo.pathLine)
   const activeIndex = photo.hotspots.findIndex((h) => h.id === activeHotspotId)
   const activeHotspot = activeIndex >= 0 ? photo.hotspots[activeIndex] : null
-  const thresholdPass = (photo.thresholdCm ?? 0) <= 2
+
+  /*
+    原本是 `const thresholdPass = (photo.thresholdCm ?? 0) <= 2` —— 門檻數字
+    寫死在元件裡，且缺值時 `?? 0` 會判成「符合」。改為向資料層取已判好的結果。
+    見 src/lib/measure.ts 的檔頭。
+  */
+  const threshold = measureFor(photo, 'threshold')
+  const clearance = measureFor(photo, 'clearance')
+  const thresholdPass = threshold?.status === 'pass'
 
   const stepHotspots = photo.hotspots.filter((h) =>
     h.metrics.some((m) => STEP_METRIC.test(m.name)),
@@ -90,8 +102,8 @@ export default function AnnotationLayer({
           </g>
         )}
 
-        {/* 高低差：地坪基準線 */}
-        {mode === 'threshold' && (
+        {/* 高低差：地坪基準線。沒有高低差資料就不畫——圖形本身是一種宣稱 */}
+        {mode === 'threshold' && threshold && (
           <g vectorEffect="non-scaling-stroke">
             <path
               d="M4 78 H96"
@@ -134,15 +146,25 @@ export default function AnnotationLayer({
         </>
       )}
 
-      {/* ---------- 量測十字線標註 ---------- */}
-      {mode === 'route' && (
+      {/*
+        ---------- 量測十字線標註 ----------
+        原本直接印 `{photo.clearanceCm} cm`：那個純量沒有 source，缺值時會渲染成
+        「主動線淨寬  cm」（單位前面沒有數字）。改為取 metric，缺值時整個標註
+        不顯示，並在有數值時附上來源作為 title。
+      */}
+      {mode === 'route' && clearance?.valueText && (
         <div
           className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 translate-y-3"
           style={{ marginTop: compact ? 8 : 14 }}
         >
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/55 px-2.5 py-1 text-[10px] font-medium tracking-wide text-white backdrop-blur-sm">
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full bg-slate-900/55 px-2.5 py-1 text-[10px] font-medium tracking-wide text-white backdrop-blur-sm"
+            title={`${SOURCE_DISPLAY_STYLE[clearance.source].label}｜${
+              STATUS_DISPLAY[clearance.status].label
+            }`}
+          >
             <Ruler className="h-3 w-3" strokeWidth={2} />
-            {MAIN_STAGE.crosshairCaption} {photo.clearanceCm} cm
+            {MAIN_STAGE.crosshairCaption} {clearance.valueText}
           </span>
         </div>
       )}
@@ -218,17 +240,24 @@ export default function AnnotationLayer({
         ))}
 
       {/* ---------- 高低差剖面卡 ---------- */}
-      {mode === 'threshold' && (
+      {mode === 'threshold' && threshold?.diagramCm !== undefined && (
         <div
           className={`pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-3xl border border-white/60 bg-white/75 px-4 py-3 shadow-lg backdrop-blur-xl ${
             compact ? 'w-40' : 'w-52'
           }`}
         >
-          <div className="mb-1 text-[11px] font-light text-slate-600">
-            {MAIN_STAGE.thresholdCardTitle}
+          <div className="mb-1 flex items-center justify-between gap-2 text-[11px] font-light text-slate-600">
+            <span>{MAIN_STAGE.thresholdCardTitle}</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[9px] leading-3 ${
+                SOURCE_DISPLAY_STYLE[threshold.source].badge
+              }`}
+            >
+              {SOURCE_DISPLAY_STYLE[threshold.source].label}
+            </span>
           </div>
           <ThresholdProfile
-            heightCm={photo.thresholdCm ?? 0}
+            heightCm={threshold.diagramCm}
             pass={thresholdPass}
           />
         </div>
