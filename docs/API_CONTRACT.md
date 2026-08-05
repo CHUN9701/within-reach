@@ -40,8 +40,37 @@ schema、欄位名稱甚至 policy 條件）。
 Postgres 的 `NUMERIC` 經 `pg` 回來是 `string`，不是 `number` —— 這是為了避免
 JS 浮點數精度損失，不是 bug。
 
-受影響欄位：`confirmed_value`、`regulation_threshold`、`score_percent`、
+受影響欄位：`confirmed_value`、`score_percent`、
 `min_percent`、`max_percent`、`ai_estimated_value`。
+
+---
+
+### 0.3 ⚠️ `regulation_threshold` 已自所有顧客端回應移除（2026-08-05）
+
+本文件下方的範例仍含 `regulation_threshold`，**那是過時的**。
+該欄位已從 `GET /api/hotels/:id/assessments` 與 `GET /api/assessments/:id`
+兩個端點的回應中移除。
+
+依據：憲章「未解決的治理風險」與 FR-007 —— 參考門檻值未經法務核對前
+MUST NOT 對顧客顯示具體數值，而 `regulation_standards.verified_by_legal`
+目前 **46 筆全為 `FALSE`**。
+
+欄位仍保留在 `public_assessments` view 中，因為後端判定
+（`api/src/lib/judge.ts`）需要它。**擋的是「送到瀏覽器」，不是「存在於資料庫」**
+—— 前端不顯示只是最後一道防線，資料一旦送進瀏覽器就已經是對外了。
+
+顧客端要用的替代品：
+- `status`（四態判定結果）—— 不含任何數字
+- `tier_label` / `tier_description`（級距標籤）—— 不含未經核對的門檻值
+
+法務核對完成後若要放行，改 `api/src/routes/hotels.ts` 與
+`api/src/routes/assessments.ts` 的 `SELECT`，並同步更新本節與
+`specs/001-trust-model-accountability/contracts/customer-api.md`。
+
+裁決人：專案負責人，2026-08-05（選項 B：保留在 view、從 API 回應移除）。
+
+`api/scripts/check-api-contract.mjs` 已將此欄位列入禁止清單，
+回歸時會失敗。
 
 ```ts
 // ✅ 兩種都要接

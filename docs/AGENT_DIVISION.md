@@ -50,27 +50,46 @@ git worktree remove ../thsc-agent2   # 該分支收工後移除
 
 **表上沒列到的新路徑 = 建立者所有**，並在同一個 PR 補進本表。
 
+> **2026-08-05 異動**：新增 W3（測試與驗收）；`src/admin/**` 與
+> `.github/workflows/**` 移交 W3；**M 暫停工作**，其路徑由 W2 代管，
+> 條件見下方「M 休息期間的代管」。
+
 | 路徑 | 主人 | 說明 |
 | --- | --- | --- |
-| `api/**` | **W1** | 含 `api/README.md` |
+| `api/**`（除 `api/test/**`） | **W1** | 含 `api/README.md`、`api/scripts/**` |
 | `db/**` | **W1** | 含 `db/migrations/README.md`。**已跑過的 migration 不可修改**，只能新增檔案 |
 | `docs/API_CONTRACT.md` | **W1** | 契約由實作者維護 |
-| `src/admin/**` | **W2** | 後台前端，新目錄 |
-| `src/api/admin.ts` | **W2** | 後台的 API 呼叫，新檔 |
+| `.specify/**`、`specs/**` | **W1** | 憲章與規格 |
 | `src/api/client.ts` | **W2** | 顧客端轉換層。W1 改動 API 形狀時開 issue 請 W2 改，不要直接動 |
+| `src/api/admin.ts` | **W2** | 後台的 API 呼叫，新檔 |
 | `src/constants/copy.ts` | **W2** | 見下方「共用檔的例外」 |
-| `src/components/**` | **M** | 顧客端元件 |
-| `src/index.css` | **M** | 色彩 token 與視覺 |
-| `src/App.tsx`、`src/main.tsx`、`src/hooks/**` | **M** | 顧客端組裝與狀態 |
-| `src/data/hotels.ts` | **M** | mock 資料 |
-| `src/constants/assessment.ts` | **M** | `SOURCE_DISPLAY_STYLE` / `STATUS_DISPLAY`，全站唯一來源 |
-| `src/lib/**` | **M** | |
-| `index.html`、`public/**` | **M** | 含 `robots.txt`。⚠️ `<title>` 與 `<meta description>` 屬**面向顧客文案**，改動受措辭規則約束 |
-| `.github/**`、`tests/**`、根目錄工具設定（eslint / prettier / vitest / `.gitattributes`） | **M** | 品質基建 |
-| `vercel.json`、`docs/DEPLOY_CHECKLIST.md` | **M** | 部署設定與驗收步驟 |
+| `src/admin/**` | **W3** | 後台前端。2026-08-05 由 W2 移交——W2 手上兩個 P0 都在關鍵路徑上 |
+| `api/test/**`、測試框架設定 | **W3** | 測試與驗收基建 |
+| `.github/workflows/**` | **W3** | CI。2026-08-05 由 M 移交 |
+| `src/components/**` | **M**（W2 代管） | 顧客端元件 |
+| `src/index.css` | **M**（W2 代管） | 色彩 token 與視覺 |
+| `src/App.tsx`、`src/main.tsx`、`src/hooks/**` | **M**（W2 代管） | 顧客端組裝與狀態 |
+| `src/data/hotels.ts` | **M**（W2 代管） | 型別與 mock 資料 |
+| `src/constants/assessment.ts` | **M**（W2 代管） | `SOURCE_DISPLAY_STYLE` / `STATUS_DISPLAY`，全站唯一來源 |
+| `src/lib/**` | **M**（W2 代管） | 含 `measure.ts` |
+| `index.html`、`public/**` | **M**（W2 代管） | 含 `robots.txt`。⚠️ `<title>` 與 `<meta description>` 屬**面向顧客文案**，改動受措辭規則約束 |
+| `.github/**`（`workflows` 之外）、根目錄工具設定（eslint / prettier / vitest / `.gitattributes`） | **M**（W2 代管） | 品質基建 |
+| `vercel.json`、`docs/DEPLOY_CHECKLIST.md` | **M**（W2 代管） | 部署設定與驗收步驟 |
 | `docs/AGENT_DIVISION.md`、`docs/PHASE1_開發順序.md` | **W1** | 由主導分配者維護 |
 | `README.md` | **W1** | 對外門面，變更頻繁且所有人都會讀，集中一人維護 |
 | `package.json`、`package-lock.json` | **共用** | 見下 |
+
+### M 休息期間的代管（2026-08-05 起）
+
+M 暫停工作，其路徑由 **W2 代管**。三個條件：
+
+1. ⚠️ **M 的 PR #38 與 #44 合併之前，不得動它們涉及的檔案**——
+   `src/lib/measure.ts`、`src/components/MainStage.tsx`、
+   `src/components/AnnotationLayer.tsx`、`src/constants/assessment.ts`、
+   `src/data/hotels.ts`。現在動就是製造衝突，而 M 不在，沒有人能解。
+2. **代管不是接收。** M 回來時路徑歸還，代管期間的變更要能讓他一眼看懂
+   ——PR 描述寫清楚為什麼動、動了什麼。
+3. 代管期間仍**不得自行決定產品定位、法規數值或責任歸屬**，規則不因人少而放寬。
 
 ### 共用檔的例外處理
 
@@ -134,7 +153,39 @@ Windows 的 Git 預設 `core.autocrlf=true`（提交時轉 CRLF），Mac 是 LF�
 
 ---
 
-## 三條工作線
+## 工作線（2026-08-05 現況）
+
+| 線 | 狀態 | 目前在做 |
+| --- | --- | --- |
+| **W1** | 進行中 | Phase 2 完成（6/7，T008 卡 Supabase）；API 端到端完整性 25 項全過 |
+| **W2** | 進行中 | P0：`copy.ts` 三處真違規；T013 把 `client.ts` 接上真實 API |
+| **W3** | 進行中 | T010 已交付（35 斷言 / 6 突變）；主線轉 `src/admin/**` |
+| **M** | ⏸ **休息中** | 開著 PR #38、#44；路徑由 W2 代管 |
+
+### 待處置的 PR（只有 owner 能動）
+
+| PR | 內容 | 建議 |
+| --- | --- | --- |
+| #38 | 判定收斂單一來源（M） | **合併**。無依賴、無衝突 |
+| #44 | 型別拆分（M），內含 #33 的完整內容 | **合併**。W2 的 T013 依賴它 |
+| #33 | 基於 34 個 commit 前的樹，缺 `.gitattributes` 與 prettier 設定 | **關閉**。內容已在 #44 |
+| `w3/judge-tests` | `judge.ts` 的 35 條斷言（W3） | **合併**。純新增，零衝突 |
+
+### 已完全併入 main、可安全刪除的遠端分支（16 條）
+
+`chore/vercel-and-agent-docs`、`docs/update-readme`、`docs/w1-api-contract`、
+`fix/customer-facing-copy`、`fix/page-title-positioning`、
+`m/a11y-disclaimer-wiring`、`m/a11y-reduced-motion`、`m/chore-eslint-prettier`、
+`m/chore-gitattributes`、`w1/db-tooling`、`w1/docs-post-deploy`、
+`w1/fix-rls-test-assertions`、`w1/sdd-init`、`w2/client-assessment-fields`、
+`w2/disclaimer-copy`、`w2/review-copy`
+
+⚠️ **`w1/sdd-init` 已併入 main。** 憲章與 `specs/001` 現在都在 main 上
+（29 個檔案），三條線讀得到。先前「規格只存在於未合併分支」的流程風險已解除。
+
+---
+
+## 三條工作線（原始定義，人數異動見上）
 
 ### 🪟 W1 — 後端與資料庫（兼主導分配）
 

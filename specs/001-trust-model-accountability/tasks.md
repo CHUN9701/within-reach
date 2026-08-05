@@ -65,29 +65,37 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
 
 **⚠️ CRITICAL**: 本階段完成前，任何使用者故事都不能開始
 
-- [ ] T003 [W1] 新增 migration `db/migrations/migration_review_dimension.sql`：
+- [x] T003 [W1] 新增 migration `db/migrations/migration_review_dimension.sql`：
       `assessments` 新增 `review_status`（預設 `unreviewed`）、`reviewed_at`、
       `reviewed_by`、`review_scope_version`。既有列不需回填
-- [ ] T004 [P] [W1] 新增 migration `db/migrations/migration_status_fourth_state.sql`：
+- [x] T004 [P] [W1] 新增 migration `db/migrations/migration_status_fourth_state.sql`：
       `assessments.status` 的 CHECK 擴充 `beyond_reference`，
       `regulation_standards` 新增 `attention_min` / `attention_max`（預設 `NULL`）。
       **識別名稱不得使用 `not_met`**
-- [ ] T005 [W1] 於 T003 的 migration 內以逐欄列出的方式重建 `public_assessments`
+- [x] T005 [W1] 於 T003 的 migration 內以逐欄列出的方式重建 `public_assessments`
       view，帶出 `review_status` / `reviewed_at` / `review_scope_version`，
       **不帶出 `reviewed_by`**。**不得使用 `SELECT *`**
-- [ ] T006 [W1] 以 `api/scripts/run-sql.mjs` 對 Supabase 執行 T003–T005，
-      並以 `api/scripts/schema-gap.mjs` 確認 `reviewed_by` 標記為未帶出
-- [ ] T007 [W1] 擴充 `db/local/rls_test.sql`：新增斷言驗證 `anon` 讀得到
+- [x] T006 [W1] 以 `api/scripts/run-sql.mjs` 執行 T003–T005，
+      並以 `api/scripts/schema-gap.mjs` 確認 `reviewed_by` 標記為未帶出。
+      ⚠️ **目前只在本機 PostgreSQL 17.10 執行過，尚未對 Supabase 執行**
+- [x] T007 [W1] 擴充 `db/local/rls_test.sql`：新增斷言驗證 `anon` 讀得到
       `review_status` 與 `review_scope_version`、讀不到 `reviewed_by`、
-      讀不到 `audit_log`。**每條斷言須附一次反向驗證**
+      讀不到 `audit_log`。**每條斷言須附一次反向驗證**。斷言數 12 → 23
 - [ ] T008 [W1] 實作 JWT 驗簽於 `api/src/lib/auth.ts`，使用 ES256／JWKS
       （端點已就緒，`kid=13b202fb-f46c-4749-b1ba-a19b761b172e`），
       驗證 `exp` 與 `iss`，由 claims 的 `sub` 取得使用者。
       移除 `api/src/routes/assessments.ts` 中由 body 傳入 `user_id` 的作法
-- [ ] T009 [W1] 於 `api/src/db.ts` 確認 `set_config('request.jwt.claim.sub', $1, true)`
-      的第三個參數為 `true`（交易作用域），並補上斷言防止回歸
+- [x] T009 [W1] 於 `api/src/db.ts` 確認 `set_config('request.jwt.claim.sub', $1, true)`
+      的第三個參數為 `true`（交易作用域），並補上斷言防止回歸。
+      斷言寫在 `api/scripts/check-txn-scope.mjs`——**行為斷言而非讀原始碼**：
+      連續兩次 `withRole`，第二次不帶 `userId`，若身分仍讀得到就是殘留。
+      反向驗證已跑過：改為 `false` 時第二次讀到上一個使用者的身分
 
-**Checkpoint**: 資料層與認證就緒，三條線可平行開始
+**Checkpoint**: 資料層就緒，**但 T008 未完成**——三條線中依賴身分的部分仍不能開始。
+
+⚠️ Phase 2 目前 **6 / 7 完成**，唯一未完成的 T008 是 API 不能部署的原因，
+且它需要真實的 Supabase JWKS 端點，本機的 `auth_stub` 是 session 變數替身，
+測不到真實驗簽。**不依賴身分的 US1（Phase 3）可以開始。**
 
 ---
 
@@ -139,7 +147,7 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
       無效，不得繼續。
       搜尋斷言：`超出參考範圍` 搜得到；`不符合` / `不合格` / `not_met` 搜不到；
       並依 FR-002 一併確認 `認證` / `合格` / `安全` / `檢測` / `實測` 搜不到
-- [ ] T044 [P] [US1] [M] 為 SC-002 建立可自動執行的驗收：顧客端所有含數值的項目
+- [ ] T044 [P] [US1] [W3] 為 SC-002 建立可自動執行的驗收：顧客端所有含數值的項目
       **100% 帶來源標示**。以走訪渲染後 DOM 的斷言實作，缺 `source` 即失敗。
       **附一次反向驗證**（暫時移除一筆的 source，確認斷言確實中止）
 
@@ -242,8 +250,13 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
 - [ ] T038 [P] [W1] 更新 `README.md` 的 Stage 表與「尚未處理的問題」
 - [ ] T039 [P] [W1] 更新 `docs/AGENT_DIVISION.md` 的檔案領域表，
       納入 `src/admin/**`、`api/src/routes/ops.ts` 等新路徑
-- [ ] T040 [P] [M] 將 `rls_test.sql` 納入 CI（`.github/workflows/`），
-      每次 PR 自動執行斷言
+- [ ] T040 [P] [W3] 將 `rls_test.sql` 納入 CI（`.github/workflows/`），
+      每次 PR 自動執行斷言。
+      **阻塞已解除（2026-08-05）**：該腳本原本以絕對筆數斷言，資料庫只要有
+      `seed_dev.sql` 的資料就必然失敗，納入 CI 會得到一個永遠失敗的測試。
+      已改為將每條計數限定在測試自建的固定 UUID 上，並在含 seed 資料的庫上
+      實測通過。CI 的資料庫不再需要是乾淨的。
+      ⚠️ `.github/workflows/**` 由 M 移交給 W3，`.github/` 其餘部分仍屬 M
 - [ ] T041 [W1] 更新 `docs/SALVAGE_TRIAGE.md`，記錄 `migration_platform_review.sql`
       因 Q1 定案（未審核者照常呈現）而**不採用**，其設計基於「全部審核才呈現」
 
@@ -290,8 +303,14 @@ T002 未定義前 T010 無法寫出確定的斷言。
 ```
 W1: T011（顧客端端點）、T012（範圍端點）
 W2: T013（轉換層）、T015（文案）
-M:  T014（顯示常數）、T017（樣式）、T044（SC-002 來源標示斷言）
+M:  T014（顯示常數）、T017（樣式）
+W3: T044（SC-002 來源標示斷言）
 ```
+
+⚠️ T044 由 W3 負責，但**它是測試，不是元件變更**：W3 渲染 M 的元件並斷言，
+**不修改任何 `src/components/**`**。斷言失敗代表某個元件輸出了沒有 `source`
+的數值——那時 W3 回報給 M，由 M 修。測試線讀得到全部程式碼，但只寫測試檔。
+（本項歸屬 2026-08-05 由 [M] 更正為 [W3]，先前 tasks.md 與工作指派不一致。）
 
 T016 需等 T013／T014／T015 完成。T019 需等部署。
 

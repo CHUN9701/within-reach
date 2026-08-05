@@ -189,30 +189,30 @@ RESET request.jwt.claim.sub;
 
 DO $$ BEGIN RAISE NOTICE '可見的飯店（預期只有「已同意飯店 A」1 筆）：'; END $$;
 SELECT name FROM public_hotels ORDER BY name;
-SELECT pg_temp.expect_count(count(*), 1, 'anon 可見飯店') FROM public_hotels;
+SELECT pg_temp.expect_count(count(*), 1, 'anon 可見飯店') FROM public_hotels WHERE id IN ('11111111-1111-1111-1111-111111111111','22222222-2222-2222-2222-222222222222');
 
 DO $$ BEGIN RAISE NOTICE '可見的照片（預期只有 A 的 1 筆）：'; END $$;
 SELECT storage_path FROM public_space_photos ORDER BY storage_path;
-SELECT pg_temp.expect_count(count(*), 1, 'anon 可見照片') FROM public_space_photos;
+SELECT pg_temp.expect_count(count(*), 1, 'anon 可見照片') FROM public_space_photos WHERE id IN ('a1a1a1a1-0000-0000-0000-000000000001','b1b1b1b1-0000-0000-0000-000000000001');
 
 DO $$ BEGIN RAISE NOTICE '可見的評估（預期只有 A 的 1 筆）：'; END $$;
-SELECT source, status FROM public_assessments;
-SELECT pg_temp.expect_count(count(*), 1, 'anon 可見評估') FROM public_assessments;
+SELECT source, status FROM public_assessments WHERE id IN ('a3a3a3a3-0000-0000-0000-000000000001','b3b3b3b3-0000-0000-0000-000000000001');
+SELECT pg_temp.expect_count(count(*), 1, 'anon 可見評估') FROM public_assessments WHERE id IN ('a3a3a3a3-0000-0000-0000-000000000001','b3b3b3b3-0000-0000-0000-000000000001');
 
 -- 審核維度的實際讀取（T007）。
 --
 -- 上面測試 1b 驗的是 view 的欄位清單，這裡驗的是 anon 這個角色真的讀得到
 -- 值。兩者不能互相取代：欄位存在於 view 但 GRANT 沒給，一樣拿不到。
 DO $$ BEGIN RAISE NOTICE 'anon 讀取審核維度（預期 review_status 有值，且為 unreviewed）：'; END $$;
-SELECT review_status, review_scope_version FROM public_assessments;
+SELECT review_status, review_scope_version FROM public_assessments WHERE id IN ('a3a3a3a3-0000-0000-0000-000000000001','b3b3b3b3-0000-0000-0000-000000000001');
 SELECT pg_temp.expect_count(count(*), 1, 'anon 讀得到 review_status')
-  FROM public_assessments WHERE review_status IS NOT NULL;
+  FROM public_assessments WHERE review_status IS NOT NULL AND id IN ('a3a3a3a3-0000-0000-0000-000000000001','b3b3b3b3-0000-0000-0000-000000000001');
 
 -- 既有列的預設值必須是 unreviewed。
 -- 這一條看似瑣碎，但它守的是 migration 的相容性承諾：既有資料確實未經
 -- 平台審核，預設值寫錯（例如寫成 reviewed）就是憑空宣稱平台審過了。
 SELECT pg_temp.expect_count(count(*), 1, 'anon 看到的既有評估為 unreviewed')
-  FROM public_assessments WHERE review_status = 'unreviewed';
+  FROM public_assessments WHERE review_status = 'unreviewed' AND id IN ('a3a3a3a3-0000-0000-0000-000000000001','b3b3b3b3-0000-0000-0000-000000000001');
 
 -- audit_log 的隔離（T007）。
 --
@@ -304,11 +304,11 @@ SELECT auth.uid() AS uid, public.current_user_role() AS 角色, public.current_u
 -- 同一張 a/1.jpg；B 的照片既非公開也非自己的，看不到。合計 1 張。
 DO $$ BEGIN RAISE NOTICE '可見的照片（預期只有自己飯店 A 的 a/1.jpg，1 筆）：'; END $$;
 SELECT storage_path FROM space_photos ORDER BY storage_path;
-SELECT pg_temp.expect_count(count(*), 1, 'admin A 可見照片') FROM space_photos;
+SELECT pg_temp.expect_count(count(*), 1, 'admin A 可見照片') FROM space_photos WHERE id IN ('a1a1a1a1-0000-0000-0000-000000000001','b1b1b1b1-0000-0000-0000-000000000001');
 
 DO $$ BEGIN RAISE NOTICE 'users 表可見列數（預期 1，只有自己）：'; END $$;
-SELECT count(*) AS 可見使用者數 FROM users;
-SELECT pg_temp.expect_count(count(*), 1, 'admin A 可見使用者') FROM users;
+SELECT count(*) AS 可見使用者數 FROM users WHERE id IN ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','cccccccc-cccc-cccc-cccc-cccccccccccc');
+SELECT pg_temp.expect_count(count(*), 1, 'admin A 可見使用者') FROM users WHERE id IN ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa','bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb','cccccccc-cccc-cccc-cccc-cccccccccccc');
 
 RESET ROLE;
 
@@ -333,11 +333,11 @@ SET request.jwt.claim.sub = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
 -- 但那會讓飯店端看不到公開資料，並非需求。
 DO $$ BEGIN RAISE NOTICE '可見的飯店（預期 2 筆：自己的 B ＋ 已公開的 A）：'; END $$;
 SELECT name FROM hotels ORDER BY name;
-SELECT pg_temp.expect_count(count(*), 2, 'admin B 可見飯店') FROM hotels;
+SELECT pg_temp.expect_count(count(*), 2, 'admin B 可見飯店') FROM hotels WHERE id IN ('11111111-1111-1111-1111-111111111111','22222222-2222-2222-2222-222222222222');
 
 DO $$ BEGIN RAISE NOTICE '可見的照片（預期 2 筆：自己的 b/1.jpg ＋ 已公開的 a/1.jpg）：'; END $$;
 SELECT storage_path FROM space_photos ORDER BY storage_path;
-SELECT pg_temp.expect_count(count(*), 2, 'admin B 可見照片') FROM space_photos;
+SELECT pg_temp.expect_count(count(*), 2, 'admin B 可見照片') FROM space_photos WHERE id IN ('a1a1a1a1-0000-0000-0000-000000000001','b1b1b1b1-0000-0000-0000-000000000001');
 
 RESET ROLE;
 
@@ -349,15 +349,15 @@ SET request.jwt.claim.sub = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
 
 DO $$ BEGIN RAISE NOTICE '可見的飯店（預期 2 筆，含未同意公開的）：'; END $$;
 SELECT name FROM hotels ORDER BY name;
-SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見飯店') FROM hotels;
+SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見飯店') FROM hotels WHERE id IN ('11111111-1111-1111-1111-111111111111','22222222-2222-2222-2222-222222222222');
 
 DO $$ BEGIN RAISE NOTICE '可見的照片（預期 2 筆）：'; END $$;
-SELECT count(*) AS 可見照片數 FROM space_photos;
-SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見照片') FROM space_photos;
+SELECT count(*) AS 可見照片數 FROM space_photos WHERE id IN ('a1a1a1a1-0000-0000-0000-000000000001','b1b1b1b1-0000-0000-0000-000000000001');
+SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見照片') FROM space_photos WHERE id IN ('a1a1a1a1-0000-0000-0000-000000000001','b1b1b1b1-0000-0000-0000-000000000001');
 
 DO $$ BEGIN RAISE NOTICE '可見的熱點（預期 2 筆）：'; END $$;
-SELECT count(*) AS 可見熱點數 FROM hotspots;
-SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見熱點') FROM hotspots;
+SELECT count(*) AS 可見熱點數 FROM hotspots WHERE id IN ('a2a2a2a2-0000-0000-0000-000000000001','b2b2b2b2-0000-0000-0000-000000000001');
+SELECT pg_temp.expect_count(count(*), 2, 'internal_ops 可見熱點') FROM hotspots WHERE id IN ('a2a2a2a2-0000-0000-0000-000000000001','b2b2b2b2-0000-0000-0000-000000000001');
 
 RESET ROLE;
 

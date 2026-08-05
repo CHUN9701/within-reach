@@ -101,11 +101,37 @@ hotelsRouter.get('/:id/assessments', async (req, res, next) => {
                 a.source,            -- 企劃書 3.2.1 節：不可省略
                 a.status,
                 a.confirmed_value,
-                a.regulation_threshold,
+                -- ⚠️ regulation_threshold 刻意不帶出。
+                --
+                -- 憲章「未解決的治理風險」與 FR-007：參考門檻值未經法務核對
+                -- 前，MUST NOT 對顧客顯示具體數值。
+                -- regulation_standards.verified_by_legal 目前 46 筆全為 FALSE。
+                --
+                -- 欄位仍留在 public_assessments view 裡，因為後端判定
+                -- （api/src/lib/judge.ts）需要它——擋的是「顯示給顧客」，
+                -- 不是「存在於資料庫」。前端不顯示只是最後一道防線，
+                -- 資料一旦送進瀏覽器就已經是對外了。
+                --
+                -- 顧客需要的是**判定結果**（a.status）與**級距標籤**
+                -- （t.tier_label），那兩者不含未經核對的數字。
+                --
+                -- 法務核對完成後要放行，改這裡即可，並同步更新
+                -- contracts/customer-api.md。裁決人：專案負責人，2026-08-05。
                 a.score_percent,
                 a.regulation_tier_id,
                 a.notes,
                 a.updated_at,
+                -- 審核維度（T011）。與 source 正交：source 說「誰提供的」，
+                -- 這三個說「平台查過沒有、查的當下適用哪一版範圍」。
+                -- 顧客要能分辨已審核／未審核（FR-013），並得知審核涵蓋的
+                -- 範圍（FR-021）——只告知「已審核」而不說明範圍視為違反 FR-017。
+                --
+                -- ⚠️ reviewed_by 刻意不在此列，它也不在 public_assessments
+                -- 裡（屬個資）。這裡多寫一個欄位名不會外洩，只會 500——
+                -- 那是刻意的：view 是第一道防線，這裡是第二道。
+                a.review_status,
+                a.reviewed_at,
+                a.review_scope_version,
                 hs.feature_type,
                 hs.x_coord,
                 hs.y_coord,
