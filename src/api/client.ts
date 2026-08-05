@@ -95,6 +95,19 @@ interface ApiAssessment {
   tier_description: string | null
   tier_min_percent: string | number | null
   tier_max_percent: string | number | null
+  /**
+   * 平台審核三欄（contracts/customer-api.md，後端由 T011 補上）。
+   *
+   * ⚠️ 契約寫「`review_status` 一定存在」，這裡仍宣告為選擇性。兩者不衝突：
+   * 契約描述的是 T011 上線**之後**的形狀，而前端會先上線。在那段期間欄位
+   * 根本不會出現在回應裡，宣告成必填等於對 TypeScript 謊稱它必然存在。
+   *
+   * 型別同樣刻意用 `string` 而非聯集，理由見上方 source / status 的註解——
+   * 合法值由資料庫的 CHECK 決定，收窄只在 toReview 一處做。
+   */
+  review_status?: string | null
+  reviewed_at?: string | null
+  review_scope_version?: string | null
 }
 
 /**
@@ -131,6 +144,43 @@ export interface MetricRegulation {
 }
 
 /**
+ * 平台審核狀態。**只有兩種值，沒有 `rejected`**（contracts/customer-api.md）。
+ *
+ * 退回是飯店端才看得到的事（T023／T028），顧客端沒有這個狀態——退回中的資料
+ * 對顧客而言就只是「平台尚未查核」，不該讓顧客看見一筆資料曾被打回。
+ *
+ * ⚠️ 給 T014 的 `REVIEW_DISPLAY`（`src/constants/assessment.ts`，M 的領域）：
+ * 請 import 這個型別與 `constants/copy.ts` 的 `REVIEW` 字串，不要另寫一份。
+ * 定義複製出去就會各自漂移，FR-022 的把關等於失效。
+ */
+export type ReviewStatus = 'unreviewed' | 'reviewed'
+
+const REVIEW_STATUSES = ['unreviewed', 'reviewed'] as const
+
+/**
+ * 一筆評估的平台審核脈絡。
+ *
+ * ⚠️ **這是與 `source` 完全獨立的第二個維度**（contracts/customer-api.md
+ * 硬規則 1）。「飯店已確認＋尚未查核」與「飯店已確認＋已查核」都是正常狀態，
+ * 兩者都要能呈現。所以刻意做成獨立欄位，而不是塞進 `source` 或 `status`——
+ * 一旦在資料層合併，顯示層就再也拆不開，顧客會把兩個維度讀成一個四級評等。
+ *
+ * 未審核 **MUST NOT** 被呈現為資料有問題（FR-022）。它只表示平台還沒查核，
+ * 該筆資料的來源分級與可信度完全不因此改變。措辭見 `constants/copy.ts`
+ * 的 `REVIEW`。
+ */
+export interface MetricReview {
+  status: ReviewStatus
+  /** 審核完成時間（ISO 字串）。`status` 為 `unreviewed` 時必為 null */
+  reviewedAt: string | null
+  /**
+   * 審核當下所依據的範圍版本，供 `fetchReviewScope` 取回 items／excludes。
+   * `status` 為 `unreviewed` 時必為 null；為 `reviewed` 時必不為 null。
+   */
+  scopeVersion: string | null
+}
+
+/**
  * Metric 加上法規判定脈絡。
  *
  * 為什麼不直接把這些欄位加進 `Metric`：`Metric` 定義在 src/data/hotels.ts，
@@ -142,6 +192,7 @@ export interface MetricRegulation {
  */
 export interface EnrichedMetric extends Metric {
   regulation: MetricRegulation
+  review: MetricReview
 }
 
 /* ------------------------------------------------------------------ *
@@ -259,6 +310,45 @@ function toSource(raw: string): AssessmentSource {
 }
 
 /**
+ * 審核狀態收窄。**未認得的值、欄位缺席、null，一律當成 `unreviewed`。**
+ *
+ * 降級方向不是任選的，這個方向只錯得起一次：
+ * `reviewed` 是平台**自己**做出的主動宣稱（「我們查核過這筆了」）。把一個
+ * 我們無法確認的值當成 `reviewed`，等於平台替一筆未必查過的資料背書；反過來
+ * 把已查核的誤標成未查核，代價是 FR-022 保證的那個「零代價」——未審核不暗示
+ * 資料有問題、不改變來源可信度。**只有一邊會造成不實宣稱，所以只能往那邊倒。**
+ *
+ * 欄位缺席同樣走這條路：T011 上線前回應裡根本沒有這三欄，此時全站顯示
+ * 「平台尚未查核」是**如實**的——那時確實一筆都還沒查核過。
+ *
+ * ## 兩個一致性修正
+ *
+ * 契約規定 `unreviewed` 時 `reviewed_at` 與 `review_scope_version` 必為 null、
+ * `reviewed` 時 scope version 必不為 null。後端若違反，這裡不原樣傳下去：
+ *
+ * 1. `unreviewed` 卻帶著 `reviewed_at` → 丟棄時間。否則畫面會同時出現
+ *    「平台尚未查核」與「已於 8/4 查核」，兩句話互相打臉。
+ * 2. `reviewed` 卻沒有 scope version → **整筆降級為 `unreviewed`**。
+ *    這一條看起來嚴厲，但正是 FR-021 的要求：只告知「已審核」而說不出查核
+ *    範圍，本身即違反 FR-017。沒有版本號就取不到 items／excludes，審核標示
+ *    就展不開（硬規則 3），那個標示只剩下一句無法追問的權威宣稱——
+ *    寧可不宣稱。
+ *
+ * 兩者都是靜默修正，不丟錯：顧客端不該因為後端的欄位不一致而少看到一筆
+ * 無障礙資訊（同 toStatus 的理由）。
+ */
+function toReview(a: ApiAssessment): MetricReview {
+  const raw = a.review_status ?? ''
+  const known = (REVIEW_STATUSES as readonly string[]).includes(raw)
+  const scopeVersion = a.review_scope_version ?? null
+
+  if (!known || raw === 'unreviewed' || scopeVersion === null) {
+    return { status: 'unreviewed', reviewedAt: null, scopeVersion: null }
+  }
+  return { status: 'reviewed', reviewedAt: a.reviewed_at ?? null, scopeVersion }
+}
+
+/**
  * 沒有任何評估項目的熱點所用的空判定——每一格都是 null，即「尚未評分」。
  * 不寫成 0，理由見 MetricRegulation 的註解。
  */
@@ -272,6 +362,18 @@ const EMPTY_REGULATION: MetricRegulation = {
   tierMaxPercent: null,
   notes: null,
   updatedAt: null,
+}
+
+/**
+ * 沒有評估項目的熱點所用的空審核脈絡。
+ *
+ * 「平台尚未查核」在這裡是精確的：連要查核的資料都還不存在。
+ * 不寫成 `reviewed`、也不留白讓顯示層自行猜測。
+ */
+const EMPTY_REVIEW: MetricReview = {
+  status: 'unreviewed',
+  reviewedAt: null,
+  scopeVersion: null,
 }
 
 /**
@@ -359,6 +461,63 @@ async function get<T>(path: string): Promise<T> {
  * 對外的取用函式
  * ------------------------------------------------------------------ */
 
+/**
+ * 平台查核範圍。對應 `GET /api/review-scopes/:version`（T012）。
+ *
+ * `items` 與 `excludes` **MUST 一併顯示**——只列出查核了什麼，顧客會自行把
+ * 範圍推論得比實際更廣。FR-021 明訂僅告知「已審核」而不說明範圍即視為違反
+ * FR-017，所以 `excludes` 不是補充說明，是這個端點存在的一半理由。
+ */
+export interface ReviewScope {
+  version: string
+  effectiveFrom: string | null
+  items: string[]
+  excludes: string[]
+}
+
+interface ApiReviewScope {
+  version: string
+  effective_from: string | null
+  items: string[] | null
+  excludes: string[] | null
+}
+
+/**
+ * 取得某個版本的查核範圍。版本號來自 `MetricReview.scopeVersion`。
+ *
+ * ⚠️ **`excludes` 為空時整筆視為不可用並丟錯，不回傳只有 `items` 的物件。**
+ * 顯示層拿到一個缺了排除項的範圍說明，畫面看起來是完整的，但傳達的訊息
+ * 比事實寬——那正是 FR-021 要擋的。缺了就不要展示，寧可讓標示展不開。
+ * 這與 toStatus／toSource「寧可標示不精確也不靜默丟失」不衝突：那裡丟失的是
+ * 顧客該看到的資訊，這裡丟失的是**平台的自我宣稱**，兩者該倒向的方向相反。
+ *
+ * 丟出的 `ApiClientError.status` 為 502：回應本身是 200，但內容不符契約，
+ * 屬於上游問題而非本次請求的問題（0 保留給連線層，見 ApiClientError）。
+ *
+ * ⚠️ 這個函式在 tasks.md 裡沒有對應任務——T012 是後端、T016 是呈現，
+ * 中間這段取用沒人認領。已回報 W1 補進 T013 的敘述。
+ */
+export async function fetchReviewScope(version: string): Promise<ReviewScope> {
+  const raw = await get<ApiReviewScope>(
+    `/api/review-scopes/${encodeURIComponent(version)}`,
+  )
+  const items = raw.items ?? []
+  const excludes = raw.excludes ?? []
+
+  if (excludes.length === 0) {
+    throw new ApiClientError(
+      502,
+      `查核範圍 ${version} 缺少 excludes，不足以完整說明查核範圍，已略過不顯示。`,
+    )
+  }
+  return {
+    version: raw.version,
+    effectiveFrom: raw.effective_from ?? null,
+    items,
+    excludes,
+  }
+}
+
 export async function fetchHotelList(): Promise<ApiHotel[]> {
   const { hotels } = await get<{ hotels: ApiHotel[] }>('/api/hotels')
   return hotels
@@ -405,6 +564,7 @@ export async function fetchHotel(id: string): Promise<Hotel> {
           status: toStatus(a.status),
           source,
           regulation: toRegulation(a),
+          review: toReview(a),
         }
       })
 
@@ -416,6 +576,7 @@ export async function fetchHotel(id: string): Promise<Hotel> {
           status: 'pending_review',
           source: 'unverified',
           regulation: EMPTY_REGULATION,
+          review: EMPTY_REVIEW,
         },
       ]
 
