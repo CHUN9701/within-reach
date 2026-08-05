@@ -1,10 +1,15 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { Flag, MapPin, Ruler } from 'lucide-react'
 import type { SpacePhoto } from '../data/hotels'
 import type { ViewModeId } from '../constants/copy'
 import { MAIN_STAGE } from '../constants/copy'
 import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
 import { measureFor } from '../lib/measure'
+import {
+  REVEAL_MS_VAR,
+  REVEAL_STAGGER_MS,
+  REVEAL_SWEEP_MS,
+} from '../lib/reveal'
 import HotspotPopover from './HotspotPopover'
 import { ThresholdProfile } from './MicroDiagrams'
 
@@ -15,6 +20,14 @@ interface Props {
   onSelectHotspot: (id: string | null) => void
   /** 精簡版（浮動 Widget 側邊面板）縮小標註尺寸 */
   compact?: boolean
+  /** 揭露光帶正在掃過。此期間標註點不顯示 —— 光帶「揭露」它們才有意義 */
+  revealing?: boolean
+  /**
+   * 每完成一次揭露就遞增。作為標註點 key 的一部分，用來讓節點重新掛載並重播
+   * 彈入動畫。為 0 時（尚未按過總覽）不套用彈入 —— 首次載入已經有照片的
+   * 進場動畫，再疊一層會顯得吵。
+   */
+  revealKey?: number
 }
 
 /** 由 path d 字串取出起點與終點座標（資料皆為 0-100 座標空間） */
@@ -36,6 +49,8 @@ export default function AnnotationLayer({
   activeHotspotId,
   onSelectHotspot,
   compact = false,
+  revealing = false,
+  revealKey = 0,
 }: Props) {
   const ends = pathEnds(photo.pathLine)
   const activeIndex = photo.hotspots.findIndex((h) => h.id === activeHotspotId)
@@ -59,6 +74,22 @@ export default function AnnotationLayer({
       className="absolute inset-0 overflow-hidden rounded-3xl"
       onClick={() => onSelectHotspot(null)}
     >
+      {/*
+        ---------- 揭露光帶 ----------
+        由上緣掃到下緣。時間由 --reveal-ms 帶入，單一來源在 src/lib/reveal.ts；
+        CSS 端有備援預設值，所以即使這裡漏設也不會變成 0s。
+
+        aria-hidden：這是純裝飾的動態，它要傳達的資訊由光帶結束後的快訊播報。
+        讓螢幕閱讀器讀到一個空的裝飾層只會製造噪音。
+      */}
+      {revealing && (
+        <div
+          className="reveal-band pointer-events-none z-30"
+          aria-hidden="true"
+          style={{ [REVEAL_MS_VAR]: `${REVEAL_SWEEP_MS}ms` } as CSSProperties}
+        />
+      )}
+
       {/* ---------- SVG 線條層 ---------- */}
       <svg
         viewBox="0 0 100 100"
@@ -171,20 +202,34 @@ export default function AnnotationLayer({
 
       {/* ---------- 熱點 ---------- */}
       {(mode === 'hotspots' || mode === 'route') &&
+        !revealing &&
         photo.hotspots.map((hotspot, index) => {
           const numbered = mode === 'hotspots'
           const isActive = hotspot.id === activeHotspotId
           return (
             <button
-              key={hotspot.id}
+              /*
+                key 帶上 revealKey：值一改，React 會卸載舊節點並掛載新的，
+                彈入動畫因此重播。用 key 而不是另開一個狀態，是為了不必再管
+                「動畫何時結束」——瀏覽器自己會處理。
+              */
+              key={`${hotspot.id}-${revealKey}`}
               type="button"
               aria-label={hotspot.label}
               onClick={(e) => {
                 e.stopPropagation()
                 onSelectHotspot(isActive ? null : hotspot.id)
               }}
-              className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
-              style={{ left: `${hotspot.x}%`, top: `${hotspot.y}%` }}
+              className={`absolute z-20 -translate-x-1/2 -translate-y-1/2 ${
+                revealKey > 0 ? 'animate-dot-pop' : ''
+              }`}
+              style={{
+                left: `${hotspot.x}%`,
+                top: `${hotspot.y}%`,
+                // 逐一浮現而非同時：同時出現看起來像重繪，逐一才讀得出數量
+                animationDelay:
+                  revealKey > 0 ? `${index * REVEAL_STAGGER_MS}ms` : undefined,
+              }}
             >
               <span className="relative grid place-items-center">
                 <span
