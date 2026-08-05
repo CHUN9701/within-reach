@@ -27,7 +27,23 @@
 # 不讀 api/。若日後把 api/ 加進 tsconfig 的 include，這裡要同步調整。
 
 # 後端與資料庫：不屬於前端部署
-api/
+#
+# ⚠️ 這裡逐一列出 api/ 的**子路徑**，而不是排除整個 api/ 目錄。
+#
+# 原因：`.vercelignore` 沿用 .gitignore 語意 —— 一旦排除了某個目錄，就**無法**
+# 再用 `!` 把裡面的單一檔案重新納入。而 Vercel 的函式必須放在根目錄的 api/ 下
+# 才會被辨識，所以整個目錄排掉之後就沒地方放函式了。
+#
+# 逐一列出子路徑之後，api/ 頂層仍是開放的：新增 `api/*.ts` 就是新增一個函式。
+# 目前只有 api/analyze.ts 一個（照片初判的代理），遠低於方案的函式上限。
+api/src/
+api/scripts/
+api/test/
+api/node_modules/
+api/package.json
+api/package-lock.json
+api/tsconfig.json
+api/README.md
 db/
 
 # 文件與規格：不進 bundle，排除可縮小上傳體積並加快部署

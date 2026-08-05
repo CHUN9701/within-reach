@@ -222,7 +222,7 @@ export interface EnrichedMetric extends Metric {
  * TODO 這是權宜作法。正確解是擴充前端的 SPACE_TYPES 加入「坡道」與「其他」，
  * 但那會影響 PHOTO_POOL 的圖片分池，屬於獨立的一項改動。
  */
-const SPACE_TYPE_ZH: Record<string, SpaceType> = {
+export const SPACE_TYPE_ZH: Record<string, SpaceType> = {
   entrance: '玄關',
   corridor: '走道',
   bedroom: '臥室',
