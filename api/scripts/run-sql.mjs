@@ -54,9 +54,16 @@ if (dryRun) {
 const selfManaged = /^\s*BEGIN\s*;/im.test(sql)
 console.log(`交易：${selfManaged ? '由檔案自行控制' : '由本執行器包一層，失敗即 ROLLBACK'}`)
 
+// Supabase 要求 TLS；本機的純 PostgreSQL 預設沒有編譯 SSL 支援，硬開會拿到
+// 「The server does not support SSL connections」而連不上。判斷方式與
+// api/src/db.ts 一致（以連線字串是否指向 localhost 為準），兩處刻意保持同樣
+// 的規則——不一致的話，同一個 DATABASE_URL 會在 API 通、在腳本不通。
+const connectionString = process.env.DATABASE_URL
+const isLocal = /localhost|127\.0\.0\.1/.test(connectionString ?? '')
+
 const client = new pg.Client({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  connectionString,
+  ssl: isLocal ? undefined : { rejectUnauthorized: false },
 })
 
 // RAISE NOTICE 要接起來印，否則斷言腳本的 ✓ 全部看不到
