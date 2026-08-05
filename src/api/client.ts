@@ -623,22 +623,29 @@ export async function fetchHotel(id: string): Promise<Hotel> {
   return {
     id: detail.id,
     name: detail.name,
-    region: detail.address.slice(0, 3),
     address: detail.address,
-    // 以下欄位資料庫目前沒有，先給合理預設值。
-    // TODO 這些屬於商業資料（房價、房型、福利），schema 尚未涵蓋，
-    // 需要另外開表或擴充 hotels。列在 db/migrations/README.md 待決事項。
-    tags: [],
-    roomName: '無障礙友善房',
-    price: 0,
-    priceLevel: '$$',
-    rating: 0,
-    description: '',
-    facilities: [],
-    certifiedSince: '',
-    perks: [],
-    bookingBaseUrl: '',
     photos,
-    mapPoint: { x: 50, y: 50 },
+    /*
+     * ⚠️ `HotelCommerce` 的欄位一個都不提供 —— 這是刻意的，不是漏寫。
+     *
+     * 這裡原本給了 11 個「合理預設值」：price: 0、rating: 0、
+     * priceLevel: '$$'、roomName: '無障礙友善房'、mapPoint: { x: 50, y: 50 }
+     * 等等。`hotels` 表只有 8 個欄位，這些商業資料資料庫根本沒有。
+     *
+     * 代價是實測出來的：API 模式的畫面上「NT$ 0」出現三次、飯店名稱旁邊
+     * 掛著「0.0」。顧客會讀成這間飯店免費、評分零分——**看起來像事實的
+     * 假值**，正是憲章原則 V 要擋的東西。
+     *
+     * M 的型別拆分（PR #44）已把商業欄位改為選填，元件也都改成
+     * `hotel.price === undefined` 就不渲染那一塊。但守衛判斷的是 undefined，
+     * 而這一層送的是 0 與空字串，**守衛永遠不會觸發**——型別放寬了，謊卻
+     * 還在資料裡。缺值必須真的缺，元件的誠實處理才有機會執行。
+     *
+     * 唯一保留的是 region：它由 address 前三字推導，不是憑空捏造的商業資料。
+     *
+     * 這些欄位要真的有值，得先擴充 schema（API_CONTRACT 待決事項第 5 項）。
+     * 在那之前不提供，就是最誠實的狀態。
+     */
+    region: detail.address.slice(0, 3),
   }
 }
