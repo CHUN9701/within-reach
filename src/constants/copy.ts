@@ -161,7 +161,24 @@ export const CONVERSION = {
    * 改為只陳述介面狀態，不宣稱任何資料來源或連線行為。
    */
   priceLoadingLabel: '房價載入中',
-  promoCode: 'AI-ACCESSIBLE',
+  /**
+   * ⚠️ 原為 `AI-ACCESSIBLE`。憲章原則 I 的適用範圍明文包含**促銷代碼**。
+   *
+   * 那一串讀起來是「AI 判定為可及」，同時踩兩條不可協商的原則：
+   *   原則 I  —— 平台不對外宣稱可及性的判定
+   *   原則 II —— AI 估算值絕不當作事實顯示
+   * 而 Phase 1 根本沒有 AI（企劃書 5.1 節），連估算都不存在。
+   *
+   * ⚠️ 促銷代碼是**最難收回**的一種文案。它會進到 `buildBookingDeepLink`
+   * 組出的網址、飯店的行銷素材、以及使用者互相轉貼的訊息裡——文案改一次
+   * 全站就更新了，但已經散出去的網址不會跟著改。
+   *
+   * 命名原則：**講這個代碼是什麼，不要講它證明了什麼。**
+   * `WR-DIRECT` = WITHIN REACH 的官網直訂活動代號，與 perksLabel「直訂限定」
+   * 對應。不含 accessible / certified / verified / safe / AI 任何一個字，
+   * 因此不可能被讀成判定結果。
+   */
+  promoCode: 'WR-DIRECT',
 } as const
 
 export const SIDEBAR = {
