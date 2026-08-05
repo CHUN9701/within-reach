@@ -29,12 +29,33 @@ export default function HotelCard({
       } ${horizontal ? 'w-[252px] shrink-0 snap-start' : 'w-full'}`}
     >
       <div className="flex items-start gap-3">
-        <img
-          src={withWidth(hotel.photos[0].url, 200)}
-          alt=""
-          loading="lazy"
-          className="mono-img h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-white/60"
-        />
+        {/*
+          ⚠️ photos 可能是空陣列，不能直接取 [0]。
+
+          API 模式下清單只帶回基本資料，照片在選定某間飯店後才另外抓
+          （useCurrentHotel 刻意如此，避免一次拉回所有飯店的所有熱點）。
+          因此未被選中的飯店，photos 就是 []。
+
+          原本寫 `hotel.photos[0].url` 會在那些卡片上拋
+          「Cannot read properties of undefined」——**整個 app 白畫面**，
+          而且只在 API 模式下發生，mock 模式永遠測不到。
+
+          缺照片時不渲染縮圖，也不放假圖：憲章原則 V 要求沒有可信來源時
+          明確表態，一張佔位圖會讓使用者以為那就是這間飯店的樣子。
+        */}
+        {hotel.photos[0] ? (
+          <img
+            src={withWidth(hotel.photos[0].url, 200)}
+            alt=""
+            loading="lazy"
+            className="mono-img h-14 w-14 shrink-0 rounded-2xl object-cover ring-1 ring-white/60"
+          />
+        ) : (
+          <div
+            aria-hidden
+            className="h-14 w-14 shrink-0 rounded-2xl bg-white/40 ring-1 ring-white/60"
+          />
+        )}
 
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline gap-2">
