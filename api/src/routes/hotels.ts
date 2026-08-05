@@ -106,6 +106,17 @@ hotelsRouter.get('/:id/assessments', async (req, res, next) => {
                 a.regulation_tier_id,
                 a.notes,
                 a.updated_at,
+                -- 審核維度（T011）。與 source 正交：source 說「誰提供的」，
+                -- 這三個說「平台查過沒有、查的當下適用哪一版範圍」。
+                -- 顧客要能分辨已審核／未審核（FR-013），並得知審核涵蓋的
+                -- 範圍（FR-021）——只告知「已審核」而不說明範圍視為違反 FR-017。
+                --
+                -- ⚠️ reviewed_by 刻意不在此列，它也不在 public_assessments
+                -- 裡（屬個資）。這裡多寫一個欄位名不會外洩，只會 500——
+                -- 那是刻意的：view 是第一道防線，這裡是第二道。
+                a.review_status,
+                a.reviewed_at,
+                a.review_scope_version,
                 hs.feature_type,
                 hs.x_coord,
                 hs.y_coord,

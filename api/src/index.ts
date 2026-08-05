@@ -2,6 +2,7 @@ import express from 'express'
 import { pool } from './db.ts'
 import { hotelsRouter } from './routes/hotels.ts'
 import { assessmentsRouter } from './routes/assessments.ts'
+import { reviewScopesRouter } from './routes/review-scopes.ts'
 import { ApiError } from './lib/tiers.ts'
 
 const app = express()
@@ -56,6 +57,7 @@ app.get('/health', async (_req, res) => {
 
 app.use('/api/hotels', hotelsRouter)
 app.use('/api', assessmentsRouter)
+app.use('/api', reviewScopesRouter)
 
 app.use((_req, res) => {
   res.status(404).json({ error: '端點不存在' })
