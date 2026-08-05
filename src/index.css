@@ -84,8 +84,8 @@
   --radius-3xl: 24px;
 
   --font-sans:
-    'Inter', 'Noto Sans TC', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
-    'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    'Inter', 'Noto Sans TC', ui-sans-serif, system-ui, -apple-system,
+    'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
 
   --animate-breathe: breathe 2.8s ease-in-out infinite;
   --animate-fade-in: fade-in 0.6s ease-out both;
@@ -94,6 +94,7 @@
   --animate-toast-in: toast-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-drift: drift 40s ease-in-out infinite alternate;
   --animate-slide-in: slide-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-dot-pop: dot-pop 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes slide-in {
@@ -151,6 +152,40 @@
 @keyframes dash {
   to {
     stroke-dashoffset: -240;
+  }
+}
+
+/*
+ * 一鍵總覽的揭露光帶：由上緣掃到下緣。
+ *
+ * 光帶高度 40%，因此起點 -100%（完全在容器上方）、終點 250%（完全在下方）。
+ * 用 translateY 而非 top，位移才會走在合成執行緒上，不觸發版面重排。
+ */
+@keyframes reveal-sweep {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(250%);
+  }
+}
+
+/*
+ * 標註點彈入。60% 處略微過衝（1.12）再回到 1，讓它有「落定」的感覺；
+ * 純線性放大看起來像載入中而不是出現。
+ */
+@keyframes dot-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.12);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
@@ -475,6 +510,65 @@
 }
 
 /* ---------------------------------------------------------------------------
+ * 一鍵總覽的揭露光帶
+ * ---------------------------------------------------------------------------
+ * 動畫時間讀 `--reveal-ms`，由元件以 inline style 寫入（單一來源在
+ * src/lib/reveal.ts）。這裡的 1400ms 只是備援：若元件忘了設，動畫仍會跑完，
+ * 不會變成 0s 而瞬間結束。
+ *
+ * 亮邊放在光帶**下緣**（border-bottom），因為它是往下走的 —— 亮邊在前緣才讀
+ * 得出方向。上方的漸層是拖尾。
+ *
+ * forwards 讓它停在最後一格（已離開畫面），而不是跳回起點再消失。
+ * ------------------------------------------------------------------------- */
+@utility reveal-band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 34%;
+
+  /*
+   * 拖尾用品牌藍而非白色。第一版是白色漸層，實測疊在明亮的照片上幾乎看不見 ——
+   * 白疊白沒有對比。藍色拖尾在淺色與深色照片上都讀得出來。
+   */
+  background: linear-gradient(
+    to bottom,
+    rgb(70 112 197 / 0) 0%,
+    rgb(70 112 197 / 0.22) 55%,
+    rgb(90 128 204 / 0.55) 90%,
+    rgb(255 255 255 / 0.92) 100%
+  );
+  border-bottom: 3px solid rgb(255 255 255 / 0.98);
+
+  /*
+   * ⚠️ 這裡刻意**不用** backdrop-filter。
+   *
+   * 讓掃過的區域提亮（brightness(1.3)）視覺上更好，但那會讓這個大面積移動元素
+   * 每一格都要重新光柵化背景，無法只交給合成執行緒處理。位移動畫的成本本來
+   * 是零，加上背景濾鏡之後與元素面積成正比 —— 34% 的照片寬高不是小面積。
+   *
+   * 可見度改由漸層與亮邊承擔，兩者都只需合成、不重繪。
+   *
+   * （附記：我一度以為有實測證據說它會讓動畫停擺，那是我的量測腳本把時間點
+   * 記錯了 —— 用 document.getAnimations() 重新量，currentTime 正常前進。
+   * 移除的理由是上面那條成本論證，不是那次錯誤的量測。）
+   */
+
+  /*
+   * 亮邊外擴的光暈，讓前緣有厚度。
+   * 這組數值是實測調出來的：第一版用白色漸層加淡光暈，在明亮的照片上量到
+   * 元素確實在移動、但截圖上看不出來 —— 白疊白沒有對比。
+   */
+  box-shadow:
+    0 0 22px 6px rgb(70 112 197 / 0.7),
+    0 10px 40px rgb(70 112 197 / 0.45);
+
+  animation: reveal-sweep var(--reveal-ms, 1400ms) cubic-bezier(0.4, 0, 0.55, 1)
+    forwards;
+}
+
+/* ---------------------------------------------------------------------------
  * 減少動態偏好：全站動畫收斂
  * ---------------------------------------------------------------------------
  * 原本只有 glass-button 內部有一個 @media (prefers-reduced-motion) 區塊，
@@ -530,6 +624,24 @@
   .animate-fade-in,
   .animate-toast-in,
   .animate-slide-in {
+    animation: none;
+  }
+
+  /*
+   * 一鍵總覽的揭露動效。
+   *
+   * 光帶整條隱藏：它是一個掃過整張照片的大面積位移，正是 WCAG 2.3.3 要求可
+   * 關閉的那一類。元件端也會偵測偏好而直接跳到結果（見 MainStage 的
+   * handleQuickScan），所以這裡是第二層保險——即使元件的判斷失效，光帶也不會
+   * 出現。`animation: none` 之後 forwards 不再套用，因此必須明確設 opacity: 0，
+   * 否則光帶會停在起始位置變成一條靜止的白帶。
+   */
+  .reveal-band {
+    animation: none;
+    opacity: 0;
+  }
+
+  .animate-dot-pop {
     animation: none;
   }
 }

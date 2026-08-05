@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   BadgeCheck,
@@ -14,6 +14,7 @@ import type { ViewModeId } from '../constants/copy'
 import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
 import { measureFor } from '../lib/measure'
 import type { MeasureView } from '../lib/measure'
+import { REVEAL_SWEEP_MS } from '../lib/reveal'
 import AnnotationLayer from './AnnotationLayer'
 import ConversionBar from './ConversionBar'
 import Disclaimer from './Disclaimer'
@@ -46,8 +47,45 @@ export default function MainStage({
   const [mode, setMode] = useState<ViewModeId>('route')
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null)
 
+  /*
+    揭露動效的狀態。
+
+    存的是「正在揭露哪一張照片」而不是一個布林值，`revealing` 由它衍生。
+    這樣切換照片時光帶會**自動**消失，不需要一個 effect 去同步狀態 ——
+    光帶掃的是上一張照片，換圖之後它掃過的是新照片，而待播報的統計卻是舊
+    照片的，所以必須中止。用衍生值取代 setState-in-effect 也讓 lint 保持乾淨。
+
+    `revealKey` 每完成一次總覽就 +1，AnnotationLayer 用它當標註點 key 的一部分
+    —— key 改變會讓節點重新掛載，彈入動畫因此重播。這比另開一個「正在彈入」
+    的狀態加第二個時器簡單，也不需要清理。
+  */
+  const [revealFor, setRevealFor] = useState<string | null>(null)
+  const [revealKey, setRevealKey] = useState(0)
+  const revealTimer = useRef<number | null>(null)
+  const revealing = revealFor === photo.id
+
   // 切換照片或模式時，收起既有的數據卡
   useEffect(() => setActiveHotspotId(null), [photo.id, mode])
+
+  /*
+    時器回呼要判斷「結果是否還屬於當前照片」，但閉包裡拿不到最新的 photo.id，
+    所以用 ref 追蹤。在 effect 裡寫 ref 而不是渲染期間寫，避免並行渲染下的
+    重複寫入；這個 effect 不呼叫 setState，因此不觸發 set-state-in-effect。
+  */
+  const currentPhotoId = useRef(photo.id)
+  useEffect(() => {
+    currentPhotoId.current = photo.id
+  }, [photo.id])
+
+  // 卸載時清掉時器，否則會對已卸載的元件呼叫 setState
+  useEffect(
+    () => () => {
+      if (revealTimer.current !== null) {
+        window.clearTimeout(revealTimer.current)
+      }
+    },
+    [],
+  )
 
   /**
    * 一鍵總覽：切到熱點檢視並回報這張照片各筆資料的來源分佈。
@@ -61,16 +99,42 @@ export default function MainStage({
    * 誤以為系統剛剛做了什麼量測。
    */
   function handleQuickScan() {
+    if (revealing) return
+
     setMode('hotspots')
     setActiveHotspotId(null)
 
     const metrics = photo.hotspots.flatMap((h) => h.metrics)
     const count = (s: string) => metrics.filter((m) => m.source === s).length
-
-    onNotify(
+    const summary =
       `${photo.hotspots.length} 個標註點／已確認 ${count('hotel_confirmed')} 項、` +
-        `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`,
-    )
+      `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`
+
+    /*
+      減少動態偏好：直接跳到結果，不跑光帶也不延遲播報。
+      查 matchMedia 而不是只靠 CSS —— CSS 能藏住光帶，但藏不掉那 1.4 秒的等待。
+      對偏好減少動態的使用者來說，無故延遲 1.4 秒才出現結果本身就是問題。
+    */
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      setRevealKey((k) => k + 1)
+      onNotify(summary)
+      return
+    }
+
+    const target = photo.id
+    setRevealFor(target)
+    revealTimer.current = window.setTimeout(() => {
+      revealTimer.current = null
+      // 中途換過照片：這次的統計已經不是畫面上那張照片的，不播報
+      if (currentPhotoId.current !== target) return
+      setRevealFor(null)
+      setRevealKey((k) => k + 1)
+      /*
+        播報排在光帶之後：快訊說「3 個標註點」時，畫面上那 3 個點必須已經在
+        彈出。先播報後顯示會讓螢幕閱讀器使用者與視覺使用者看到不同步的狀態。
+      */
+      onNotify(summary)
+    }, REVEAL_SWEEP_MS)
   }
 
   /*
@@ -130,6 +194,8 @@ export default function MainStage({
               mode={mode}
               activeHotspotId={activeHotspotId}
               onSelectHotspot={setActiveHotspotId}
+              revealing={revealing}
+              revealKey={revealKey}
             />
 
             {/* 空間類型 */}
@@ -223,7 +289,9 @@ export default function MainStage({
             <button
               type="button"
               onClick={handleQuickScan}
-              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900"
+              disabled={revealing}
+              aria-busy={revealing}
+              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900 disabled:cursor-default disabled:opacity-70"
             >
               <Sparkles className="h-4 w-4 text-brand-700" strokeWidth={2} />
               {MAIN_STAGE.quickScanLabel}
