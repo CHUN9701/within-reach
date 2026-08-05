@@ -214,6 +214,7 @@ AI 初判 ──→ 飯店確認 ──→ 平台審核
 | --- | --- |
 | [`docs/PLATFORM_BRIEF.md`](docs/PLATFORM_BRIEF.md) | 平台簡介完整版：三方關係、查核範圍、判定四態、依據的規範 |
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) | 開發文件：架構決策、工具鏈、待決事項、風險、路線圖 |
+| [`docs/SPACE_ANALYSIS.md`](docs/SPACE_ANALYSIS.md) | 空間分析能力總表：46 條參考項目逐項列出量測型別、門檻區間、對應空間，以及哪些還不能判定 |
 | [`docs/API_CONTRACT.md`](docs/API_CONTRACT.md) | API 契約 |
 | [`docs/DEPLOY_CHECKLIST.md`](docs/DEPLOY_CHECKLIST.md) | 部署與驗收步驟 |
 | [`specs/`](specs/) | 功能規格與資料模型 |
