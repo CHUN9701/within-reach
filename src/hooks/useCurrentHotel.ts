@@ -110,7 +110,19 @@ export function useCurrentHotel(): CurrentHotelState {
 
   const filteredHotels = useMemo(() => {
     if (activeTags.length === 0) return hotels
-    return hotels.filter((h) => activeTags.every((t) => h.tags.includes(t)))
+    /*
+     * `tags` 為 undefined 代表「我們沒有這間飯店的標籤資料」，不是「它沒有這
+     * 些特性」。因此篩選時不視為命中 —— 把未知說成符合，等於替飯店做出我們
+     * 無法佐證的宣稱（憲章原則 V）。
+     *
+     * ⚠️ 已知的介面缺口：API 模式下所有飯店的 tags 都是 undefined（`hotels`
+     * 表沒有這個欄位），所以一旦選了標籤，清單會變成 0 筆而畫面沒有任何解釋。
+     * 正確的處理是顯示「目前沒有標籤資料可供篩選」而不是空清單，但那需要新增
+     * 面向顧客的文案（copy.ts 是 W2 的領域）。已在 issue #36 第 5 節回報。
+     */
+    return hotels.filter((h) =>
+      activeTags.every((t) => h.tags?.includes(t) ?? false),
+    )
   }, [hotels, activeTags])
 
   const selectHotel = useCallback(

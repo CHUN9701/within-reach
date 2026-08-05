@@ -46,31 +46,88 @@ export interface SpacePhoto {
   turningRadiusCm?: number // 迴轉半徑
 }
 
-export interface Hotel {
+/**
+ * 可及性核心 —— 資料庫**確定有**的欄位。
+ *
+ * 這一組是平台的本業：飯店是誰、在哪裡、有哪些空間照片與量測。
+ * 對應 `public_hotels` 與 `public_space_photos`，API 模式下必定取得。
+ *
+ * 只有 `region` 是選填：資料庫只存完整地址，行政區是 mock 自行切出來的。
+ */
+export interface HotelCore {
   id: string
   name: string
-  region: string
   address: string
-  tags: A11yTag[]
-  roomName: string
-  price: number
-  /** 價位級距，右欄卡片用 */
-  priceLevel: '$' | '$$' | '$$$'
-  rating: number
-  description: string
-  facilities: FacilityId[]
-  /**
-   * 資訊提供起始年月，例：2025.03。
-   * TODO 資料庫沒有對應欄位，且原本語意是「認證起始」。留存與否待決
-   * （企劃書 1.1 節：系統不對外宣稱提供認證）。
-   */
-  certifiedSince: string
-  perks: string[] // 官網直訂福利
-  bookingBaseUrl: string
   photos: SpacePhoto[]
-  /** 右欄地圖上的座標（百分比，0-100） */
-  mapPoint: { x: number; y: number }
+  /** 行政區。資料庫只有完整地址，API 模式下為 undefined */
+  region?: string
 }
+
+/**
+ * 商業資料 —— 資料庫**目前完全沒有**的欄位，全部選填。
+ *
+ * ## 為什麼要和核心分開宣告
+ *
+ * `hotels` 表只有 id / name / address / lat / lng / contact_email /
+ * pdpa_consent / created_at。房價、房型、評分、標籤、福利、設施、訂房連結
+ * 屬於商業資料，schema 尚未涵蓋（API_CONTRACT 待決事項第 5 項）。
+ *
+ * 這些欄位若宣告為必填，轉換層就只能捏值來滿足型別 —— 實際發生過：
+ * `src/api/client.ts:283-297` 為了通過型別檢查而寫下 `price: 0`、`rating: 0`、
+ * `mapPoint: { x: 50, y: 50 }`，顧客端於是顯示 `NT$ 0` 與 `★ 0.0`，
+ * 而那與憲章原則 V（誠實表態優於推測填充）直接衝突。
+ *
+ * **拆成兩個 interface 而不只是把欄位改成選填，是為了讓「資料庫有沒有這個
+ * 欄位」在型別層面看得見。** 轉換層可以只回傳 `HotelCore` 的內容而完全不提
+ * 商業欄位，型別檢查會通過，不需要任何假值。日後 schema 補上某個欄位時，
+ * 把它從這裡移到 `HotelCore` 就是一次明確的宣告。
+ *
+ * 三個陣列欄位（`tags` / `facilities` / `perks`）也一併改為選填。`[]` 不等於
+ * `undefined`：空陣列是在說「這間飯店沒有任何設施」，那同樣是一個我們無法
+ * 佐證的斷言。
+ */
+export interface HotelCommerce {
+  tags?: A11yTag[]
+  roomName?: string
+  price?: number
+  /** 價位級距，右欄卡片用 */
+  priceLevel?: '$' | '$$' | '$$$'
+  rating?: number
+  description?: string
+  facilities?: FacilityId[]
+  /**
+   * 資訊收錄起始年月，例：2025.03。
+   *
+   * ⚠️ **欄位名待改名**：`certifiedSince`（認證起始）暗示本平台提供認證，
+   * 違反憲章原則 I。建議改為 `listedSince`（收錄起始）——不刪除，因為 API
+   * 模式可由 `hotels.created_at` 對應得上「資訊從何時開始被收錄」。
+   *
+   * 沒有在這裡一起改的原因：`src/api/client.ts:293` 會寫入這個欄位，
+   * 而那是 W2 的領域。單方面改名會讓 main 的 `tsc` 失敗，所以改名需要跨領域
+   * 協調。W1 已裁示併入 W2 的 T013，同一個合併視窗處理。
+   */
+  certifiedSince?: string
+  /** 官網直訂福利 */
+  perks?: string[]
+  bookingBaseUrl?: string
+  /**
+   * 右欄地圖上的座標（百分比，0-100）。
+   *
+   * ⚠️ 這是 mock 的假座標。資料庫有真實的 `lat` / `lng`，但 CityMap 畫的是
+   * 程序生成的示意路網、不是真實地圖，兩者無法直接對應 —— 要接真座標得先
+   * 決定投影方式。缺值時不畫該點，不要退回畫面中心（十間飯店會疊成一點）。
+   */
+  mapPoint?: { x: number; y: number }
+}
+
+/**
+ * 一間飯店 = 可及性核心 + 商業資料。
+ *
+ * 刻意用 `extends` 組合而非嵌套（`hotel.commerce.price`）：嵌套會讓每一個
+ * 元件的取用點全部改寫，而型別層面的收益相同。欄位存取仍是 `hotel.price`，
+ * 但「它屬於哪一組、資料庫有沒有」由上面兩個 interface 說清楚。
+ */
+export interface Hotel extends HotelCore, HotelCommerce {}
 
 /* ------------------------------------------------------------------ *
  * 佔位圖片池（依空間類型分組）

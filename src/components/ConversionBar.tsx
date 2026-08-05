@@ -2,6 +2,7 @@ import { ArrowUpRight, Gift, Phone } from 'lucide-react'
 import type { Hotel } from '../data/hotels'
 import { CALENDAR, CONVERSION } from '../constants/copy'
 import { buildBookingDeepLink } from '../lib/booking'
+import { SOURCE_DISPLAY_STYLE } from '../constants/assessment'
 import SkeletonPrice from './SkeletonPrice'
 
 interface Props {
@@ -36,7 +37,12 @@ export default function ConversionBar({
     >
       {/* 房價 */}
       <div className="min-w-[8.5rem]">
-        {priceReady ? (
+        {hotel.price === undefined ? (
+          /* 缺房價時只留 CTA，不顯示 NT$ 0 */
+          <div className="text-[11px] font-light text-white/75">
+            {SOURCE_DISPLAY_STYLE.unverified.label}
+          </div>
+        ) : priceReady ? (
           <div className="animate-fade-in">
             <div className="text-[11px] font-light text-white/80">
               {CONVERSION.priceLabel}
@@ -62,8 +68,9 @@ export default function ConversionBar({
         )}
       </div>
 
-      {/* 直訂福利 */}
-      {!compact && (
+      {/* 直訂福利。perks 是商業欄位，API 模式下為 undefined —— 沒有的時候
+          不要留下一塊沒有內容的容器與它的間距 */}
+      {!compact && hotel.perks !== undefined && hotel.perks.length > 0 && (
         <div className="hidden items-center gap-2 xl:flex">
           <div className="flex flex-wrap gap-1.5">
             {hotel.perks.map((perk) => (
