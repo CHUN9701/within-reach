@@ -536,6 +536,52 @@ export async function fetchReviewScope(version: string): Promise<ReviewScope> {
   }
 }
 
+/**
+ * 台灣本島的經緯度範圍，用於投影到 `CityMap` 的畫布座標。
+ *
+ * 這是示意圖用的線性投影，不是製圖等級的座標轉換——`CityMap` 畫的是輪廓
+ * 示意，不是可量測的地圖。精確投影（如 TWD97）在這個用途上是過度工程。
+ */
+const TAIWAN_BOUNDS = {
+  latMax: 25.3,
+  latMin: 21.9,
+  lngMin: 120.0,
+  lngMax: 122.0,
+} as const
+
+/**
+ * 把經緯度投影成 `CityMap` 的畫布座標（`viewBox="0 0 100 100"`）。
+ *
+ * ⚠️ 這與被移除的 `mapPoint: { x: 50, y: 50 }` **性質完全不同**。
+ *
+ * 那一個是憑空的假值——所有飯店疊在畫面正中央，看起來像地圖壞了。
+ * 這一個是**真實經緯度的投影**：`hotels` 表確實有 lat / lng，API 也確實
+ * 回傳，只是形狀不是前端要的。轉換真資料的形狀是轉換層的職責；
+ * 憑空生一個值不是。
+ *
+ * 缺座標時回 `undefined`，`HotelSidebar` 會直接不畫那個點——
+ * 那是刻意的，退回中心點會讓「資料缺席」看起來像「地圖故障」。
+ *
+ * y 軸反轉：緯度越大越北，而畫布 y 越大越下。
+ */
+export function projectToMapPoint(
+  lat: number | null,
+  lng: number | null,
+): { x: number; y: number } | undefined {
+  if (lat === null || lng === null) return undefined
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return undefined
+
+  const { latMax, latMin, lngMin, lngMax } = TAIWAN_BOUNDS
+  const x = ((lng - lngMin) / (lngMax - lngMin)) * 100
+  const y = ((latMax - lat) / (latMax - latMin)) * 100
+
+  // 超出範圍就不畫，而不是夾到邊界——夾到邊界會讓離島或錯誤座標
+  // 貼在畫面邊緣，看起來像一個真的地點
+  if (x < 0 || x > 100 || y < 0 || y > 100) return undefined
+
+  return { x, y }
+}
+
 export async function fetchHotelList(): Promise<ApiHotel[]> {
   const { hotels } = await get<{ hotels: ApiHotel[] }>('/api/hotels')
   return hotels
@@ -623,22 +669,30 @@ export async function fetchHotel(id: string): Promise<Hotel> {
   return {
     id: detail.id,
     name: detail.name,
-    region: detail.address.slice(0, 3),
     address: detail.address,
-    // 以下欄位資料庫目前沒有，先給合理預設值。
-    // TODO 這些屬於商業資料（房價、房型、福利），schema 尚未涵蓋，
-    // 需要另外開表或擴充 hotels。列在 db/migrations/README.md 待決事項。
-    tags: [],
-    roomName: '無障礙友善房',
-    price: 0,
-    priceLevel: '$$',
-    rating: 0,
-    description: '',
-    facilities: [],
-    certifiedSince: '',
-    perks: [],
-    bookingBaseUrl: '',
     photos,
-    mapPoint: { x: 50, y: 50 },
+    /*
+     * ⚠️ `HotelCommerce` 的欄位一個都不提供 —— 這是刻意的，不是漏寫。
+     *
+     * 這裡原本給了 11 個「合理預設值」：price: 0、rating: 0、
+     * priceLevel: '$$'、roomName: '無障礙友善房'、mapPoint: { x: 50, y: 50 }
+     * 等等。`hotels` 表只有 8 個欄位，這些商業資料資料庫根本沒有。
+     *
+     * 代價是實測出來的：API 模式的畫面上「NT$ 0」出現三次、飯店名稱旁邊
+     * 掛著「0.0」。顧客會讀成這間飯店免費、評分零分——**看起來像事實的
+     * 假值**，正是憲章原則 V 要擋的東西。
+     *
+     * M 的型別拆分（PR #44）已把商業欄位改為選填，元件也都改成
+     * `hotel.price === undefined` 就不渲染那一塊。但守衛判斷的是 undefined，
+     * 而這一層送的是 0 與空字串，**守衛永遠不會觸發**——型別放寬了，謊卻
+     * 還在資料裡。缺值必須真的缺，元件的誠實處理才有機會執行。
+     *
+     * 唯一保留的是 region：它由 address 前三字推導，不是憑空捏造的商業資料。
+     *
+     * 這些欄位要真的有值，得先擴充 schema（API_CONTRACT 待決事項第 5 項）。
+     * 在那之前不提供，就是最誠實的狀態。
+     */
+    region: detail.address.slice(0, 3),
+    mapPoint: projectToMapPoint(detail.lat, detail.lng),
   }
 }

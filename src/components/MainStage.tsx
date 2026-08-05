@@ -16,6 +16,7 @@ import { measureFor } from '../lib/measure'
 import type { MeasureView } from '../lib/measure'
 import AnnotationLayer from './AnnotationLayer'
 import ConversionBar from './ConversionBar'
+import Disclaimer from './Disclaimer'
 import HotelDetails from './HotelDetails'
 import { FilmstripThumb } from './PhotoFilmstrip'
 import TourCalendar from './TourCalendar'
@@ -247,6 +248,33 @@ export default function MainStage({
           onNotify={onNotify}
           offsetDays={offsetDays}
         />
+      </div>
+
+      {/*
+        ---------- 免責聲明（FR-006）----------
+
+        ⚠️ 這是主畫面上唯一常駐的免責聲明，不要移除或改成只在展開時出現。
+
+        FR-006：任何顯示數值的畫面 MUST 可見免責聲明。這個 section 就是顯示
+        數值的地方——熱點判定、迴轉半徑、高低差、房價全在這裡。
+
+        在此之前 Disclaimer 只掛在三個地方：FloatingWidget 的側邊面板、
+        HotspotPopover、以及嵌入版 Widget。前兩者都包在「使用者主動點開」的
+        條件裡，所以**靜止的主畫面上一句免責聲明都沒有**。W1 以無頭 Chrome
+        實測 API 模式：`section[aria-label="免責聲明"]` 為 null、
+        HTML 不含「僅供參考」。已複現屬實。
+
+        這與本專案第一次事故同型——文案存在、元件沒接上、測試全綠。差別是
+        上次是常數沒被 import（整個 bundle 都沒有），這次是元件被掛在使用者
+        不點就走不到的分支上。**「元件有被 import」不等於「畫面上看得到」。**
+
+        放在轉換列之後：免責聲明要出現在做出宣稱的地方，而轉換列是整個頁面
+        商業意圖最強的一段（房價與訂房 CTA），揭露緊接其後最合適。
+        不放頁尾的理由見 Disclaimer 元件本身的註解——App.tsx 是 xl:h-screen，
+        桌機版沒有捲動，頁尾永遠看不到。
+      */}
+      <div className="shrink-0">
+        <Disclaimer />
       </div>
     </section>
   )
