@@ -77,9 +77,13 @@ export default function MainStage({
           />
         </div>
 
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white/50 px-3 py-2 text-[12px] font-light text-ink-700 ring-1 ring-white/70">
-          <MapPin className="h-3.5 w-3.5" strokeWidth={1.5} />
-          {hotel.region}
+        {/*
+          行政區。資料庫只有完整地址，API 模式下 region 為 undefined ——
+          退回顯示完整地址而不是只留一個圖示。地址可能很長，因此限寬並截斷。
+        */}
+        <span className="inline-flex max-w-[220px] shrink-0 items-center gap-1.5 rounded-full bg-white/50 px-3 py-2 text-[12px] font-light text-ink-700 ring-1 ring-white/70">
+          <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.5} />
+          <span className="truncate">{hotel.region ?? hotel.address}</span>
         </span>
 
         <span

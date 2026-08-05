@@ -61,16 +61,20 @@ export default function HotelCard({
             )}
           </div>
 
-          <ul className="mt-1.5 flex flex-wrap gap-1">
-            {hotel.tags.map((tag) => (
-              <li
-                key={tag}
-                className="rounded-full border border-neutral-900/12 px-1.5 py-0.5 text-[9px] font-light text-ink-700"
-              >
-                {tag}
-              </li>
-            ))}
-          </ul>
+          {/* 標籤是商業欄位，API 模式下為 undefined —— 沒有標籤就不留下空的
+              <ul> 與它的上方間距 */}
+          {hotel.tags !== undefined && hotel.tags.length > 0 && (
+            <ul className="mt-1.5 flex flex-wrap gap-1">
+              {hotel.tags.map((tag) => (
+                <li
+                  key={tag}
+                  className="rounded-full border border-neutral-900/12 px-1.5 py-0.5 text-[9px] font-light text-ink-700"
+                >
+                  {tag}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       </div>
 

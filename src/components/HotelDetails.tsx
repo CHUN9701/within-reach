@@ -43,6 +43,12 @@ export default function HotelDetails({ hotel, priceReady }: Props) {
     0,
   )
   /*
+   * 設施是商業欄位，API 模式下為 undefined。收斂成一個區域變數而不是在兩個
+   * 取用點各寫一次 `?? []`：兩處若不一致（一處判 undefined、一處判空陣列）
+   * 就會出現「有標題沒內容」的破格。
+   */
+  const facilities = hotel.facilities ?? []
+  /*
    * 房價是 mock-only 資料（商業欄位，schema 尚未涵蓋）。缺值時整個房價明細
    * 不渲染，而不是顯示 NT$ 0 —— 那會被讀成「免費」。
    */
@@ -112,15 +118,15 @@ export default function HotelDetails({ hotel, priceReady }: Props) {
         </div>
       </div>
 
-      {/* 設施。空陣列時連標題一起收起 —— 只剩標題的區塊看起來像壞掉，
-          而設施清單屬於商業欄位（schema 尚未涵蓋），API 模式下會是空的 */}
-      {hotel.facilities.length > 0 && (
+      {/* 設施。沒有資料時連標題一起收起 —— 只剩標題的區塊看起來像壞掉，
+          而設施清單屬於商業欄位（schema 尚未涵蓋），API 模式下為 undefined */}
+      {facilities.length > 0 && (
       <section>
         <h3 className="mb-2 text-[11px] font-light tracking-wide text-ink-600">
           {DETAIL.facilityLabel}
         </h3>
         <ul className="flex flex-wrap gap-1.5">
-          {FACILITIES.filter((f) => hotel.facilities.includes(f.id)).map((f) => {
+          {FACILITIES.filter((f) => facilities.includes(f.id)).map((f) => {
             const Icon = FACILITY_ICONS[f.id]
             return (
               <li

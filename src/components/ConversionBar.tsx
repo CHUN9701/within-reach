@@ -68,9 +68,9 @@ export default function ConversionBar({
         )}
       </div>
 
-      {/* 直訂福利。perks 是商業欄位，API 模式下為空陣列 —— 空的時候不要留下
-          一塊沒有內容的容器與它的間距 */}
-      {!compact && hotel.perks.length > 0 && (
+      {/* 直訂福利。perks 是商業欄位，API 模式下為 undefined —— 沒有的時候
+          不要留下一塊沒有內容的容器與它的間距 */}
+      {!compact && hotel.perks !== undefined && hotel.perks.length > 0 && (
         <div className="hidden items-center gap-2 xl:flex">
           <div className="flex flex-wrap gap-1.5">
             {hotel.perks.map((perk) => (
