@@ -34,15 +34,30 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
 執行，**MUST NOT 使用 `enum`／`namespace`／constructor parameter property**。
 `tsc --noEmit` 抓不到這類問題，兩檔完成後 MUST 實際啟動一次 API 確認。
 
-- [ ] T001 [W1] 建立審核範圍的顯式定義與版本常數於 `api/src/lib/review-scope.ts`，
+- [x] T001 [W1] 建立審核範圍的顯式定義與版本常數於 `api/src/lib/review-scope.ts`，
       內容為 FR-019 的四項查核範圍與一項明文排除（不查證是否符合法規），
       版本命名 `2026-08-A`，並提供依版本查詢的函式。
       列舉值以 `as const` 物件表達，不得用 `enum`
-- [ ] T002 [P] [W1] 建立四態判定函式骨架於 `api/src/lib/judge.ts`，
+- [x] T002 [P] [W1] 建立四態判定函式骨架於 `api/src/lib/judge.ts`，
       介面接受 `confirmed_value`、門檻上下界、留意區間上下界與 `measurement_type`。
       **MUST 明確定義開閉區間語意，交界值只能命中一個狀態**——憲章技術約束已因
       `BETWEEN` 的交界值同時命中兩組而明令禁用該寫法，四態判定屬同一類缺陷。
       區間語意須寫在函式的 doc comment 內，由 T010 的交界值測項驗證
+
+**Phase 1 驗收紀錄（2026-08-05）** —— 依憲章原則 IV，勾選的依據是產物而非宣稱：
+
+- `npm run typecheck`（tsc --noEmit）exit 0
+- 以 Node 24.19.0 **原生 TS type stripping 實際載入兩個模組**成功
+  —— 這一步才驗得到 `enum`／`namespace`／constructor parameter property，
+  `tsc` 抓不到
+- quickstart V3 五種情境 + 交界值 + `max` 型項目 + `compound`／`tiered`／未知
+  型別退回 `pending_review` + 界線設定錯誤拋 500，共 **18 條斷言全數通過**
+- **反向驗證**：將「界線為 NULL → attention」的預期故意寫成 `beyond_reference`，
+  確認斷言確實中止（非靜默通過）
+
+⚠️ 上述斷言目前跑在暫時腳本中，**尚未落入版控**。T010 會把它們寫成
+`api/` 內的正式測試檔並納入可重複執行的路徑。在那之前，這份驗收只證明
+「當時可通過」，不構成回歸保護。
 
 ---
 
