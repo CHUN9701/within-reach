@@ -2,7 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { hotels as mockHotels } from '../data/hotels'
 import type { Hotel, SpacePhoto } from '../data/hotels'
 import type { A11yTag } from '../constants/copy'
-import { ApiClientError, fetchHotel, fetchHotelList } from '../api/client'
+import {
+  ApiClientError,
+  fetchHotel,
+  fetchHotelList,
+  projectToMapPoint,
+} from '../api/client'
 
 /**
  * 資料來源由環境變數決定。
@@ -76,7 +81,24 @@ export function useCurrentHotel(): CurrentHotelState {
           list.map((h) =>
             h.id === detail.id
               ? detail
-              : ({ ...detail, id: h.id, name: h.name, address: h.address, photos: [] } as Hotel),
+              : ({
+                  ...detail,
+                  id: h.id,
+                  name: h.name,
+                  address: h.address,
+                  photos: [],
+                  /*
+                   * ⚠️ 凡是「由這一間的資料推導出來」的欄位，都必須重算，
+                   * 不能沿用展開進來的 detail 值。
+                   *
+                   * 這是物件展開最容易漏掉的一類 bug：型別完全正確、
+                   * 編譯通過、值也存在，只是**全部是同一個值**。
+                   * 實測時的症狀是「晴海行旅 台北中山」顯示為「南投縣」，
+                   * 以及所有飯店在地圖上疊成同一個點。
+                   */
+                  region: h.address.slice(0, 3),
+                  mapPoint: projectToMapPoint(h.lat, h.lng),
+                } as Hotel),
           ),
         )
         setHotelId(detail.id)
