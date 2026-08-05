@@ -1,6 +1,9 @@
 # Implementation Plan: 信任模型與責任歸屬
 
-**Branch**: `001-trust-model-accountability` | **Date**: 2026-08-04 | **Spec**: [spec.md](./spec.md)
+**Branch**: `w1/sdd-init` | **Date**: 2026-08-04 | **Spec**: [spec.md](./spec.md)
+
+> 分支名以 `w1/` 前綴為準（憲章：分支名 MUST 帶 agent 前綴）。
+> `001-trust-model-accountability` 是**功能目錄名**，不是分支名。
 
 **Input**: Feature specification from `/specs/001-trust-model-accountability/spec.md`
 
@@ -121,8 +124,16 @@ src/
 | 線 | 本功能的範圍 |
 | --- | --- |
 | **W1** | `db/migrations/**`、`db/local/rls_test.sql`、`api/**` |
-| **W2** | `src/admin/**`、`src/api/client.ts`、`src/constants/copy.ts` |
-| **M** | `src/constants/assessment.ts`、`src/components/**`、`src/index.css` |
+| **W2** | `src/admin/**`、`src/api/client.ts`、`src/api/admin.ts`、`src/constants/copy.ts` |
+| **M** | `src/constants/assessment.ts`、`src/components/**`、`src/index.css`、`src/data/hotels.ts`、`.github/workflows/**` |
+
+⚠️ 兩處跨線接觸點，依憲章「每個路徑 MUST 有且只有一個負責 agent」處理：
+
+- **T040**（把 `rls_test.sql` 納入 CI）由 M 執行，但 `rls_test.sql` 屬 W1。
+  M 只在 `.github/workflows/` 內**引用**該檔，不得修改其內容
+- **Metric 型別擴充**（`src/data/hotels.ts`）由 M 落型別，W2 只做 `client.ts`
+  的映射。型別由消費端定義較穩，且該路徑本就屬 M。
+  裁示於 2026-08-05，起因為 W2 回報 API 已給 9 個欄位而前端型別僅收 5 個
 
 三線共用 `contracts/` 下的資料契約。**契約變更須由 W1 更新並通知另外兩線**，
 不得各自推測。

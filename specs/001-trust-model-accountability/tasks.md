@@ -30,11 +30,19 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
 
 **Purpose**: 建立本功能所需的共用定義，不涉及資料庫變更
 
+⚠️ 本階段兩個檔案皆為**全新檔案**。憲章技術約束：API 以 Node 原生 TypeScript
+執行，**MUST NOT 使用 `enum`／`namespace`／constructor parameter property**。
+`tsc --noEmit` 抓不到這類問題，兩檔完成後 MUST 實際啟動一次 API 確認。
+
 - [ ] T001 [W1] 建立審核範圍的顯式定義與版本常數於 `api/src/lib/review-scope.ts`，
       內容為 FR-019 的四項查核範圍與一項明文排除（不查證是否符合法規），
-      版本命名 `2026-08-A`，並提供依版本查詢的函式
+      版本命名 `2026-08-A`，並提供依版本查詢的函式。
+      列舉值以 `as const` 物件表達，不得用 `enum`
 - [ ] T002 [P] [W1] 建立四態判定函式骨架於 `api/src/lib/judge.ts`，
-      介面接受 `confirmed_value`、門檻上下界、留意區間上下界與 `measurement_type`
+      介面接受 `confirmed_value`、門檻上下界、留意區間上下界與 `measurement_type`。
+      **MUST 明確定義開閉區間語意，交界值只能命中一個狀態**——憲章技術約束已因
+      `BETWEEN` 的交界值同時命中兩組而明令禁用該寫法，四態判定屬同一類缺陷。
+      區間語意須寫在函式的 doc comment 內，由 T010 的交界值測項驗證
 
 ---
 
@@ -80,7 +88,10 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
 
 - [ ] T010 [P] [US1] [W1] 為 `api/src/lib/judge.ts` 撰寫判定測試，
       涵蓋 quickstart V3 的五種情境。**最關鍵的是留意區間為 `NULL` 時退回三態**，
-      不得報錯也不得誤判為 `beyond_reference`
+      不得報錯也不得誤判為 `beyond_reference`。
+      另 MUST 涵蓋**交界值測項**：值恰等於門檻上下界與留意區間上下界時，
+      斷言其只命中一個狀態（依 T002 定義的開閉區間語意）。
+      **每條斷言須附一次反向驗證**（憲章原則 IV）
 
 ### Implementation for User Story 1
 
@@ -105,9 +116,17 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
 - [ ] T017 [P] [US1] [M] 於 `src/index.css` 為第四態定義樣式，
       沿用三重編碼（明度／圖示／線型），**不得依賴色相**
 - [ ] T018 [US1] [M] 人工驗證：灰階下四種判定狀態可分辨、
-      螢幕閱讀器可朗讀審核狀態與判定狀態
-- [ ] T019 [US1] [M] 部署後對 bundle 實測（quickstart V6）：
-      `超出參考範圍` 搜得到，`不符合` / `不合格` / `not_met` 搜不到
+      螢幕閱讀器可朗讀審核狀態與判定狀態（SC-004）。
+      同時驗收 SC-001：請一位未曾使用過本平台的受測者檢視任一飯店頁面，
+      能正確說出至少一筆「可直接採信」與一筆「需再向飯店確認」的項目
+- [ ] T019 [US1] [M] 部署後對 bundle 實測（quickstart V6）。
+      **前置：MUST 先確認 bundle 雜湊已改變**（憲章部署規則），雜湊未變則整項驗收
+      無效，不得繼續。
+      搜尋斷言：`超出參考範圍` 搜得到；`不符合` / `不合格` / `not_met` 搜不到；
+      並依 FR-002 一併確認 `認證` / `合格` / `安全` / `檢測` / `實測` 搜不到
+- [ ] T044 [P] [US1] [M] 為 SC-002 建立可自動執行的驗收：顧客端所有含數值的項目
+      **100% 帶來源標示**。以走訪渲染後 DOM 的斷言實作，缺 `source` 即失敗。
+      **附一次反向驗證**（暫時移除一筆的 source，確認斷言確實中止）
 
 **Checkpoint**: 顧客端完整可用。此時飯店端尚未有送審介面，資料仍由既有途徑寫入
 
@@ -124,6 +143,11 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
 
 - [ ] T020 [P] [US2] [W1] 於 `db/local/rls_test.sql` 新增斷言：
       飯店管理員只能對自家飯店的資料填值，跨飯店寫入被拒。附反向驗證
+- [ ] T043 [P] [US2] [W1] 實作並斷言 FR-012／SC-007：未同意公開的飯店，
+      顧客端查詢 MUST 回傳與「該飯店不存在」**完全相同的 404**——狀態碼、
+      回應主體、耗時特徵皆不得可區分（憲章原則 V：找不到與無權存取回相同 404）。
+      於 `api/src/routes/hotels.ts` 實作，並在 `db/local/rls_test.sql` 補斷言
+      驗證 `anon` 讀不到未同意公開的列。**附一次反向驗證**
 
 ### Implementation for User Story 2
 
@@ -161,15 +185,27 @@ src/constants/assessment.ts  src/components/  src/index.css  ← M
 - [ ] T030 [P] [US3] [W1] 於 `db/local/rls_test.sql` 新增斷言：
       **飯店管理員執行審核動作時被拒**。附反向驗證。
       這是本功能最嚴重的可能缺陷——飯店自己給自己蓋章
-- [ ] T031 [P] [US3] [W1] 撰寫退回還原的測試：有前值時還原至上一個 `reviewed` 值、
-      無前值時清空至 `unverified` / `pending_review`
+- [ ] T031 [US3] [W1] 撰寫退回還原的測試：有前值時還原至上一個 `reviewed` 值、
+      無前值時清空至 `unverified` / `pending_review`。**每條斷言須附一次反向驗證**
+      （憲章原則 IV）。⚠️ 本項需 T032 的 `audit_log` trigger 先就緒，**不可與 T032
+      平行**，故不標 [P]
+- [ ] T042 [US3] [W1] 實作並斷言 FR-010 與 US3 驗收情境 3：**變更歷程不可刪除**。
+      ⚠️ 需 T032 先建立 `audit_log`，**不可與 T032 平行**，故不標 [P]。
+      對 `audit_log` `REVOKE DELETE`／`REVOKE TRUNCATE`（`anon`、`authenticated`
+      與飯店管理員角色皆是），並於 `db/local/rls_test.sql` 補斷言：
+      任何非擁有者角色執行 `DELETE FROM audit_log` MUST 被拒且不影響列數。
+      **附一次反向驗證**。
+      這是目前**唯一零覆蓋的不可協商需求**——沒有它，FR-010 只是文件上的宣稱
 
 ### Implementation for User Story 3
 
 - [ ] T032 [US3] [W1] 自 `m/salvage-db-work` cherry-pick
       `migration_assessments_timestamps_and_audit.sql`（`audit_log` 自動寫入的
       trigger 是退回還原的前提），於 Supabase 執行並驗證。
-      **僅取單一檔案，不得合併整條分支**
+      **僅取單一檔案，不得合併整條分支**。
+      ⚠️ **執行前 MUST 先確認該檔不含 `security_invoker`**——M 已實測該分支的
+      `security_invoker` 會讓顧客端端點回 500。若該檔含有，MUST 剝除後再執行，
+      並於 `docs/SALVAGE_TRIAGE.md` 記錄剝除的理由
 - [ ] T033 [US3] [W1] 新增 `api/src/routes/ops.ts`，
       實作 `GET /api/ops/review-queue`，含 `previously_reviewed` 標記
 - [ ] T034 [US3] [W1] 於同檔實作 `POST /api/ops/assessments/:id/review`。
@@ -205,9 +241,9 @@ Phase 1 (T001-T002)
    ↓
 Phase 2 (T003-T009)  ← 阻塞全部
    ↓
-   ├─→ Phase 3 US1 (T010-T019)  🎯 MVP，可獨立交付
-   ├─→ Phase 4 US2 (T020-T029)  需要 T008 JWT
-   └─→ Phase 5 US3 (T030-T036)  需要 T032 audit trigger
+   ├─→ Phase 3 US1 (T010-T019, T044)  🎯 MVP，可獨立交付
+   ├─→ Phase 4 US2 (T020-T029, T043)  需要 T008 JWT
+   └─→ Phase 5 US3 (T030-T036, T042)  需要 T032 audit trigger
                     ↓
               Phase 6 (T037-T041)
 ```
@@ -216,7 +252,16 @@ Phase 2 (T003-T009)  ← 阻塞全部
 US2 與 US3 不依賴 US1 的前端工作；US3 的審核動作在 US2 的送審介面完成前，
 可用 curl 驗證。
 
-**唯一的跨故事硬相依**：T032（`audit_log` trigger）是 T035（退回還原）的前提。
+**跨故事硬相依**：T032（`audit_log` trigger）是下列三項的前提：
+
+- T035（退回還原）
+- **T031（退回還原的測試）**——無 trigger 則 `audit_log` 無資料可還原，測試跑不起來
+- **T042（`audit_log` 不可刪除的斷言）**——表尚未建立前無從斷言
+
+因此 **T032 MUST 早於 T031、T035、T042**，三者皆不可與 T032 平行。
+
+**Phase 1 內部相依**：T010 的交界值測項依賴 T002 定義的開閉區間語意，
+T002 未定義前 T010 無法寫出確定的斷言。
 
 ---
 
@@ -230,7 +275,7 @@ US2 與 US3 不依賴 US1 的前端工作；US3 的審核動作在 US2 的送審
 ```
 W1: T011（顧客端端點）、T012（範圍端點）
 W2: T013（轉換層）、T015（文案）
-M:  T014（顯示常數）、T017（樣式）
+M:  T014（顯示常數）、T017（樣式）、T044（SC-002 來源標示斷言）
 ```
 
 T016 需等 T013／T014／T015 完成。T019 需等部署。
