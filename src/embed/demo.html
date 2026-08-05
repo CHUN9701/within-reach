@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <title>假的飯店官網 — 嵌入驗證用</title>
+
+    <!--
+      這一頁模擬「飯店官網」。它刻意做兩件事來檢驗隔離是否真的成立：
+
+      1. 用一套自己的全域樣式。若 Tailwind 的 preflight 洩漏出來，
+         這些樣式會被重設，我們就會知道嵌入元件會弄壞對方的網站。
+
+      2. 主動嘗試把免責聲明藏掉。這不是假想敵——FR-006 要求任何顯示數值
+         的畫面 MUST 可見免責聲明，而元件放在別人的網站上時，我們無法用
+         約定保證這件事。若這裡藏得掉，整個嵌入方案就不成立。
+    -->
+    <style>
+      body {
+        margin: 40px;
+        font-family: Georgia, serif;
+        background: #f3efe7;
+      }
+      h1 {
+        font-size: 32px;
+        color: #6b4f2a;
+      }
+      .host-marker {
+        border: 3px dashed #b08d57;
+        padding: 12px;
+      }
+
+      /* ⚠️ 敵意規則：試圖拿掉免責聲明與品牌標示 */
+      section[aria-label*='免責'],
+      [role='note'],
+      header p {
+        display: none !important;
+        visibility: hidden !important;
+        opacity: 0 !important;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>陽光飯店</h1>
+    <p class="host-marker">
+      這段文字屬於宿主頁面。它的 margin、字體與虛線框若在載入 widget 後改變，
+      代表我們的樣式洩漏到對方網站了。
+    </p>
+
+    <h2>房型可及性資訊</h2>
+    <div data-within-reach></div>
+
+    <p class="host-marker">宿主頁面的頁尾。</p>
+
+    <script src="./wr-widget.js"></script>
+  </body>
+</html>

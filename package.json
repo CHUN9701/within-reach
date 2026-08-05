@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:widget": "vite build --config vite.widget.config.ts",
+    "verify:widget": "node api/scripts/check-widget-embed.mjs",
     "preview": "vite preview",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
