@@ -7,6 +7,7 @@
  * 執行：node --env-file=.env scripts/check-db.mjs
  */
 import pg from 'pg'
+import { sslFor } from './lib/pg-ssl.mjs'
 
 const url = process.env.DATABASE_URL
 if (!url) {
@@ -21,7 +22,7 @@ if (port === '6543') {
   console.warn('⚠️ 這是 Transaction pooler，跑 migration 會出問題，請改用 5432 的 Session pooler')
 }
 
-const pool = new pg.Pool({ connectionString: url, ssl: { rejectUnauthorized: false } })
+const pool = new pg.Pool({ connectionString: url, ssl: sslFor(url) })
 
 try {
   const { rows: [v] } = await pool.query('SELECT version() AS v, current_user AS u')

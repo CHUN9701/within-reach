@@ -9,10 +9,11 @@
  * pg_constraint 是目錄表，不做這層過濾，結果才是真的。
  */
 import pg from 'pg'
+import { sslFor } from './lib/pg-ssl.mjs'
 
 const pool = new pg.Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
+  ssl: sslFor(process.env.DATABASE_URL),
 })
 
 try {

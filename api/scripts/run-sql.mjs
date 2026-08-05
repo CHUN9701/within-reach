@@ -17,6 +17,7 @@
  *    那份請用 run-psql-script.mjs 或直接在 Supabase SQL Editor 執行。
  */
 import pg from 'pg'
+import { sslFor } from './lib/pg-ssl.mjs'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
@@ -54,16 +55,12 @@ if (dryRun) {
 const selfManaged = /^\s*BEGIN\s*;/im.test(sql)
 console.log(`交易：${selfManaged ? '由檔案自行控制' : '由本執行器包一層，失敗即 ROLLBACK'}`)
 
-// Supabase 要求 TLS；本機的純 PostgreSQL 預設沒有編譯 SSL 支援，硬開會拿到
-// 「The server does not support SSL connections」而連不上。判斷方式與
-// api/src/db.ts 一致（以連線字串是否指向 localhost 為準），兩處刻意保持同樣
-// 的規則——不一致的話，同一個 DATABASE_URL 會在 API 通、在腳本不通。
-const connectionString = process.env.DATABASE_URL
-const isLocal = /localhost|127\.0\.0\.1/.test(connectionString ?? '')
-
+// SSL 的判斷抽在 ./lib/pg-ssl.mjs，scripts/ 下共用。見該檔說明：這條規則
+// 曾在 api/src/db.ts 與本目錄之間分歧，導致同一個 DATABASE_URL 在 API 通、
+// 在腳本不通。
 const client = new pg.Client({
-  connectionString,
-  ssl: isLocal ? undefined : { rejectUnauthorized: false },
+  connectionString: process.env.DATABASE_URL,
+  ssl: sslFor(process.env.DATABASE_URL),
 })
 
 // RAISE NOTICE 要接起來印，否則斷言腳本的 ✓ 全部看不到

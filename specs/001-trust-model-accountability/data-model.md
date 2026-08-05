@@ -89,8 +89,24 @@ status IN ('pass', 'attention', 'beyond_reference', 'pending_review')
 **Decision**: 存於 `audit_log`，以 `new_value` 的 JSONB 記錄
 `{ "action": "review_rejected", "reason": "...", "rejected_value": ... }`。
 
-`audit_log` 已 `REVOKE` `anon` / `authenticated`，且不在任何 `public_*` view 中，
-因此天然滿足隔離需求。飯店端與營運端透過後端端點讀取，不直接查表。
+⚠️ **本節初稿寫「`audit_log` 已 `REVOKE` `anon` / `authenticated`」，那不是事實。**
+2026-08-05 以斷言實測後更正：
+
+| 角色 | `audit_log` 的 SELECT 權限 | 隔離依據 |
+| --- | --- | --- |
+| `anon` | ❌ 無 | 表權限已收回 |
+| `authenticated` | ✅ **有** | 完全依賴 RLS 逐列篩選 |
+
+`authenticated` 有權限是**刻意的**：`audit_log_select_own` policy 讓飯店管理員
+讀自己飯店的稽核紀錄，`audit_log_select_ops` 讓營運端讀全部。後端以
+`withRole('authenticated')` 查詢並由 RLS 篩選，而不是用 `service_role` 繞過
+RLS——後者一旦端點的過濾條件寫錯就是全量外洩，沒有第二道防線。
+
+**代價是 `authenticated` 的隔離完全依賴 `audit_log` 的 RLS 同時 ENABLE 與
+FORCE。** 少了任何一個，該角色就讀得到全部稽核紀錄，且失敗方式是靜默的。
+`db/local/rls_test.sql` 已加斷言守住這兩件事，並附反向驗證。
+
+`audit_log` 不在任何 `public_*` view 中，這一點初稿無誤。
 
 ---
 
