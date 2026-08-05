@@ -1,0 +1,20 @@
+# 換行符正規化。
+#
+# Windows 的 Git 預設 core.autocrlf=true（提交時轉 CRLF），macOS 是 LF。三個
+# agent 同時開發時，兩邊各自提交會產生「整個檔案都變更」的假 diff，接著每一個
+# PR 都跟其他人衝突 —— 而衝突內容全是看不見的換行符，很難看出發生了什麼。
+#
+# text=auto eol=lf：由 Git 判斷是否為文字檔，是則一律以 LF 存進 repo。
+# 各人工作目錄要用什麼換行由本機設定決定，repo 裡永遠是 LF。
+* text=auto eol=lf
+
+# 二進位檔不可做換行轉換，否則檔案會壞。
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+
+# SVG 是文字（XML），要正規化而不是當二進位處理。
+*.svg text eol=lf
