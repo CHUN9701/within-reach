@@ -25,7 +25,11 @@ export const ASSESSMENT_SOURCES = [
 export type AssessmentSource = (typeof ASSESSMENT_SOURCES)[number]
 
 /** 對應資料庫 assessments.status 的 CHECK 約束 */
-export const ASSESSMENT_STATUSES = ['pass', 'attention', 'pending_review'] as const
+export const ASSESSMENT_STATUSES = [
+  'pass',
+  'attention',
+  'pending_review',
+] as const
 export type AssessmentStatus = (typeof ASSESSMENT_STATUSES)[number]
 
 /**
@@ -96,6 +100,17 @@ export const SOURCE_DISPLAY_STYLE: Record<AssessmentSource, SourceStyle> = {
 interface StatusStyle {
   label: string
   hint: string
+  /**
+   * 判定的圖示編碼（三重編碼的「圖示」那一重）。
+   *
+   * 原本 `✓` 與 `△` 直接寫在 `MainStage` 的兩張側掛數據卡裡，兩處各寫一次。
+   * 集中到這裡的理由與 label／hint 相同：判定的呈現只能有一個來源，
+   * 否則新增狀態時會漏改（企劃書 4.2 節、憲章原則 III）。
+   *
+   * `pending_review` 用破折號而非空字串——留白會讓人以為「還沒載完」，
+   * 破折號明確表達「這一項沒有判定」。
+   */
+  glyph: string
 }
 
 /**
@@ -103,9 +118,21 @@ interface StatusStyle {
  * 不可顯示為「不符合」—— 誠實表態，不硬猜（企劃書 1.3 節）。
  */
 export const STATUS_DISPLAY: Record<AssessmentStatus, StatusStyle> = {
-  pass: { label: '符合參考門檻', hint: '此數值符合目前採用的參考門檻值' },
-  attention: { label: '建議留意', hint: '此數值未達目前採用的參考門檻值，建議入住前確認' },
-  pending_review: { label: '尚未判定', hint: '資料不足，尚無法對照參考門檻值' },
+  pass: {
+    label: '符合參考門檻',
+    hint: '此數值符合目前採用的參考門檻值',
+    glyph: '✓',
+  },
+  attention: {
+    label: '建議留意',
+    hint: '此數值未達目前採用的參考門檻值，建議入住前確認',
+    glyph: '△',
+  },
+  pending_review: {
+    label: '尚未判定',
+    hint: '資料不足，尚無法對照參考門檻值',
+    glyph: '—',
+  },
 }
 
 /**

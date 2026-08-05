@@ -1,8 +1,19 @@
 import { useEffect, useState } from 'react'
-import { BadgeCheck, MapPin, RotateCcw, Ruler, Search, Sparkles } from 'lucide-react'
+import type { ReactNode } from 'react'
+import {
+  BadgeCheck,
+  MapPin,
+  RotateCcw,
+  Ruler,
+  Search,
+  Sparkles,
+} from 'lucide-react'
 import type { Hotel, SpacePhoto } from '../data/hotels'
 import { MAIN_STAGE, NAV, VIEW_MODES } from '../constants/copy'
 import type { ViewModeId } from '../constants/copy'
+import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
+import { measureFor } from '../lib/measure'
+import type { MeasureView } from '../lib/measure'
 import AnnotationLayer from './AnnotationLayer'
 import ConversionBar from './ConversionBar'
 import HotelDetails from './HotelDetails'
@@ -61,8 +72,16 @@ export default function MainStage({
     )
   }
 
-  const turningPass = (photo.turningRadiusCm ?? 0) >= 150
-  const thresholdPass = (photo.thresholdCm ?? 0) <= 2
+  /*
+    判定不在這裡算。`measureFor` 從 metrics 取已判好的 status 與 source，
+    本檔不再出現任何門檻數字——原本這兩行是
+      (photo.turningRadiusCm ?? 0) >= 150
+      (photo.thresholdCm ?? 0) <= 2
+    `?? 0` 在 API 模式下會讓「沒有資料」變成 0，而 0 <= 2 成立，畫面就會對
+    我們根本沒有的資料顯示「符合」。詳見 src/lib/measure.ts 的檔頭。
+  */
+  const turning = measureFor(photo, 'turning')
+  const threshold = measureFor(photo, 'threshold')
 
   return (
     <section className="glass flex min-w-0 flex-1 flex-col gap-3 p-4">
@@ -128,53 +147,35 @@ export default function MainStage({
             </div>
 
             {/* 側掛數據卡：迴轉半徑 */}
-            <div className="pointer-events-none absolute left-3 top-1/2 hidden w-[136px] -translate-y-1/2 rounded-3xl border border-white/70 bg-white/70 p-3 shadow-lg shadow-black/15 backdrop-blur-xl 2xl:block">
-              <div className="mb-1 flex items-center gap-1.5">
-                <RotateCcw className="h-3.5 w-3.5 text-ink-600" strokeWidth={1.5} />
-                <span className="text-[10px] font-light text-ink-600">
-                  {MAIN_STAGE.turningCardTitle}
-                </span>
-              </div>
-              <div
-                className={`mb-1.5 text-lg font-medium tabular-nums ${
-                  turningPass ? 'text-signal-600' : 'text-caution-600'
-                }`}
-              >
-                {photo.turningRadiusCm} cm{turningPass ? ' ✓' : ' △'}
-              </div>
-              <TurningRadiusDiagram
-                radiusCm={photo.turningRadiusCm ?? 0}
-                pass={turningPass}
-              />
-              <p className="mt-1 text-[9px] font-light leading-3.5 text-ink-600">
-                {MAIN_STAGE.turningCardHint}
-              </p>
-            </div>
+            <MeasureCard
+              side="left"
+              icon={
+                <RotateCcw
+                  className="h-3.5 w-3.5 text-ink-600"
+                  strokeWidth={1.5}
+                />
+              }
+              title={MAIN_STAGE.turningCardTitle}
+              hint={MAIN_STAGE.turningCardHint}
+              measure={turning}
+              diagram={(cm, pass) => (
+                <TurningRadiusDiagram radiusCm={cm} pass={pass} />
+              )}
+            />
 
             {/* 側掛數據卡：高低差 */}
-            <div className="pointer-events-none absolute right-3 top-1/2 hidden w-[136px] -translate-y-1/2 rounded-3xl border border-white/70 bg-white/70 p-3 shadow-lg shadow-black/15 backdrop-blur-xl 2xl:block">
-              <div className="mb-1 flex items-center gap-1.5">
+            <MeasureCard
+              side="right"
+              icon={
                 <Ruler className="h-3.5 w-3.5 text-ink-600" strokeWidth={1.5} />
-                <span className="text-[10px] font-light text-ink-600">
-                  {MAIN_STAGE.thresholdCardTitle}
-                </span>
-              </div>
-              <div
-                className={`mb-1.5 text-lg font-medium tabular-nums ${
-                  thresholdPass ? 'text-signal-600' : 'text-caution-600'
-                }`}
-              >
-                {photo.thresholdCm} {MAIN_STAGE.thresholdUnit}
-                {thresholdPass ? ' ✓' : ' △'}
-              </div>
-              <ThresholdProfile
-                heightCm={photo.thresholdCm ?? 0}
-                pass={thresholdPass}
-              />
-              <p className="mt-1 text-[9px] font-light leading-3.5 text-ink-600">
-                {MAIN_STAGE.thresholdCardHint}
-              </p>
-            </div>
+              }
+              title={MAIN_STAGE.thresholdCardTitle}
+              hint={MAIN_STAGE.thresholdCardHint}
+              measure={threshold}
+              diagram={(cm, pass) => (
+                <ThresholdProfile heightCm={cm} pass={pass} />
+              )}
+            />
           </div>
 
           {/* 橫向縮圖列（平板以下取代左欄） */}
@@ -244,5 +245,84 @@ export default function MainStage({
         />
       </div>
     </section>
+  )
+}
+
+/**
+ * 側掛數據卡。原本左右兩張卡各自寫一份幾乎相同的 JSX，判定與圖示也各寫一次；
+ * 收成一個元件之後，「一種量測怎麼呈現」只有一個地方定義。
+ *
+ * 三件事由資料決定，不由這裡決定：
+ *   - 判定（`status`）來自資料層，本元件不比較任何門檻
+ *   - 明度與線型來自 `SOURCE_DISPLAY_STYLE`（憲章原則 II：數值必須帶來源）
+ *   - 圖示（✓／△／—）來自 `STATUS_DISPLAY`
+ *
+ * `measure` 為 null 時整張卡不渲染 —— 空卡片會讓人以為資料還在載入。
+ */
+function MeasureCard({
+  side,
+  icon,
+  title,
+  hint,
+  measure,
+  diagram,
+}: {
+  side: 'left' | 'right'
+  icon: ReactNode
+  title: string
+  hint: string
+  measure: MeasureView | null
+  /** 微型示意圖。只有在有可顯示數值時才會被呼叫 */
+  diagram: (cm: number, pass: boolean) => ReactNode
+}) {
+  if (!measure) return null
+
+  const sourceStyle = SOURCE_DISPLAY_STYLE[measure.source]
+  const statusStyle = STATUS_DISPLAY[measure.status]
+
+  return (
+    <div
+      className={`pointer-events-none absolute top-1/2 hidden w-[136px] -translate-y-1/2 rounded-3xl border border-white/70 bg-white/70 p-3 shadow-lg shadow-black/15 backdrop-blur-xl 2xl:block ${
+        side === 'left' ? 'left-3' : 'right-3'
+      }`}
+    >
+      <div className="mb-1 flex items-center gap-1.5">
+        {icon}
+        <span className="text-[10px] font-light text-ink-600">{title}</span>
+      </div>
+
+      {/*
+        數值與判定圖示。明度由 source 決定（飯店已確認最深、尚無資訊最淺），
+        圖示由 status 決定。兩者都不依賴色相，灰階列印仍可分辨。
+      */}
+      <div
+        className={`mb-1.5 text-lg font-medium tabular-nums ${sourceStyle.value}`}
+        title={`${statusStyle.label}｜${sourceStyle.hint}`}
+      >
+        {measure.valueText ?? sourceStyle.label}
+        <span className="ml-1">{statusStyle.glyph}</span>
+      </div>
+
+      {/*
+        來源標示。側掛卡原本完全沒有這一層 —— 顧客看到一個數字卻無從得知
+        它是飯店確認的還是系統推測的。badge 的邊框線型即第三重編碼。
+      */}
+      {/*
+        用 rounded-lg 而非 rounded-full：卡片只有 136px 寬，
+        「系統初步偵測，建議洽詢」會折成兩行，膠囊形狀在多行時會歪掉。
+      */}
+      <div
+        className={`mb-1.5 block rounded-lg px-1.5 py-0.5 text-[9px] font-light leading-3.5 ${sourceStyle.badge}`}
+      >
+        {sourceStyle.label}
+      </div>
+
+      {measure.diagramCm !== undefined &&
+        diagram(measure.diagramCm, measure.status === 'pass')}
+
+      <p className="mt-1 text-[9px] font-light leading-3.5 text-ink-600">
+        {hint}
+      </p>
+    </div>
   )
 }
