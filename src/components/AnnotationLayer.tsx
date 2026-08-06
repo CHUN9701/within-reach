@@ -4,6 +4,7 @@ import type { SpacePhoto } from '../data/hotels'
 import type { ViewModeId } from '../constants/copy'
 import { MAIN_STAGE } from '../constants/copy'
 import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
+import { SWEEP_MS } from '../constants/motion'
 import { measureFor } from '../lib/measure'
 import HotspotPopover from './HotspotPopover'
 import { ThresholdProfile } from './MicroDiagrams'
@@ -15,6 +16,29 @@ interface Props {
   onSelectHotspot: (id: string | null) => void
   /** 精簡版（浮動 Widget 側邊面板）縮小標註尺寸 */
   compact?: boolean
+  /**
+   * 一鍵總覽的掃描光帶正在掠過。為 true 時標註點依 y 座標延遲彈出，
+   * 看起來像被光線帶出來。
+   *
+   * ⚠️ 這只影響**出場時機**，不影響有沒有東西可顯示 —— 標註點與其數值在
+   * 按鈕被點之前就已經在 `photo` 裡了。詳見 MainStage.handleQuickScan 的註解：
+   * 這是揭露動畫，不是量測進度。
+   */
+  revealing?: boolean
+}
+
+/**
+ * 標註點的彈出延遲。掃描亮線在 SWEEP_MS 內從 y=0 走到 y=100，所以位在 y% 的
+ * 標註點在 y% 的時間點被掠過。
+ *
+ * 乘 0.92 讓點比亮線早一點冒出來：正好同時的話點會被亮線的光暈蓋掉，
+ * 看起來像慢了半拍。上限夾在 SWEEP_MS 之內，免得 y 超過 100 的資料
+ * （座標理論上是 0–100，但資料是人填的）把彈出排到動畫結束之後才發生 ——
+ * 那會變成一個永遠等不到的標註點。
+ */
+function revealDelayFor(y: number): string {
+  const ratio = Math.min(Math.max(y, 0), 100) / 100
+  return `${Math.round(ratio * SWEEP_MS * 0.92)}ms`
 }
 
 /** 由 path d 字串取出起點與終點座標（資料皆為 0-100 座標空間） */
@@ -36,6 +60,7 @@ export default function AnnotationLayer({
   activeHotspotId,
   onSelectHotspot,
   compact = false,
+  revealing = false,
 }: Props) {
   const ends = pathEnds(photo.pathLine)
   const activeIndex = photo.hotspots.findIndex((h) => h.id === activeHotspotId)
@@ -186,7 +211,22 @@ export default function AnnotationLayer({
               className="absolute z-20 -translate-x-1/2 -translate-y-1/2"
               style={{ left: `${hotspot.x}%`, top: `${hotspot.y}%` }}
             >
-              <span className="relative grid place-items-center">
+              {/*
+                彈出動畫掛在這一層而不是 button：button 已經用 -translate 定位，
+                pop-in 的 `transform: scale()` 會整個覆蓋掉那組位移，標註點會
+                從中心點偏掉半個自己的寬度。內層 span 沒有自己的 transform，
+                可以安全地被縮放。
+              */}
+              <span
+                className={`relative grid place-items-center ${
+                  revealing ? 'animate-pop-in' : ''
+                }`}
+                style={
+                  revealing
+                    ? { animationDelay: revealDelayFor(hotspot.y) }
+                    : undefined
+                }
+              >
                 <span
                   className={`absolute rounded-full bg-white/70 animate-breathe ${
                     numbered ? 'h-7 w-7' : 'h-5 w-5'

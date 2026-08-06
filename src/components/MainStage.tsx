@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import {
   BadgeCheck,
@@ -12,6 +12,7 @@ import type { Hotel, SpacePhoto } from '../data/hotels'
 import { MAIN_STAGE, NAV, VIEW_MODES } from '../constants/copy'
 import type { ViewModeId } from '../constants/copy'
 import { SOURCE_DISPLAY_STYLE, STATUS_DISPLAY } from '../constants/assessment'
+import { usePrefersReducedMotion } from '../hooks/usePrefersReducedMotion'
 import { measureFor } from '../lib/measure'
 import type { MeasureView } from '../lib/measure'
 import AnnotationLayer from './AnnotationLayer'
@@ -33,6 +34,12 @@ interface Props {
   onSelectPhoto: (photoId: string) => void
 }
 
+/**
+ * 掃描光帶的時長。**必須與 index.css 的 `--animate-sweep` 一致** ——
+ * 這個常數決定何時把 `sweeping` 收回 false，太短會把光帶砍在畫面中央。
+ */
+const SWEEP_MS = 1150
+
 /** 中央主舞台：飯店資訊頁 + AI 空間實測工具 */
 export default function MainStage({
   hotel,
@@ -45,9 +52,24 @@ export default function MainStage({
 }: Props) {
   const [mode, setMode] = useState<ViewModeId>('route')
   const [activeHotspotId, setActiveHotspotId] = useState<string | null>(null)
+  const [sweeping, setSweeping] = useState(false)
+  const sweepTimer = useRef<number | null>(null)
+  const reducedMotion = usePrefersReducedMotion()
 
   // 切換照片或模式時，收起既有的數據卡
   useEffect(() => setActiveHotspotId(null), [photo.id, mode])
+
+  /*
+    離開畫面時清掉計時器。沒有這段的話，在掃描途中換飯店（HotelSidebar 會讓
+    MainStage 重新掛載）會對已卸載的元件呼叫 setSweeping，React 18 雖然不再
+    警告，但那個 timer 仍會多跑一次沒有意義的狀態更新。
+  */
+  useEffect(
+    () => () => {
+      if (sweepTimer.current !== null) window.clearTimeout(sweepTimer.current)
+    },
+    [],
+  )
 
   /**
    * 一鍵總覽：切到熱點檢視並回報這張照片各筆資料的來源分佈。
@@ -59,6 +81,21 @@ export default function MainStage({
    * 所以這裡做的是「把已有的資訊一次攤開」：切換到熱點檢視，並統計
    * 已確認／初步偵測／尚無資訊各幾筆。這是誠實可交付的行為，不會讓使用者
    * 誤以為系統剛剛做了什麼量測。
+   *
+   * ⚠️ 掃描光帶是**揭露動畫，不是進度指示**。這個區別在本專案不是修辭 ——
+   * 憲章原則 I 禁止面向顧客的介面暗示我們做了檢測或實測，而「掃描條」正是
+   * 最容易被讀成「系統正在量」的視覺語言。三個設計決定把它壓回揭露語義：
+   *
+   *   1. **不加任何新文案。** 按鈕維持「一鍵總覽」，沒有「分析中…」之類的字。
+   *      光帶掠過的是一張**早就標好點的照片**，不是一張正在被處理的照片。
+   *   2. **標註點跟著光線出現，而不是在光線之後才算出來。** 延遲純粹依 y 座標
+   *      排（見 AnnotationLayer 的 revealDelayFor），資料在點按鈕之前就都在
+   *      photo.hotspots 裡了 —— 動畫只是決定「先看到哪一個」。
+   *   3. **時長固定 1.15 秒且與資料無關。** 一旦時長會隨資料量變長，它就變成
+   *      進度指示了，那就是在宣稱有運算發生。
+   *
+   * 統計 toast 在光帶結束後才跳，讓「看完再讀數字」的節奏成立；但偏好減少
+   * 動態時立刻跳 —— 那些使用者看不到動畫，沒有理由讓他們多等 1.15 秒。
    */
   function handleQuickScan() {
     setMode('hotspots')
@@ -66,11 +103,24 @@ export default function MainStage({
 
     const metrics = photo.hotspots.flatMap((h) => h.metrics)
     const count = (s: string) => metrics.filter((m) => m.source === s).length
+    const notify = () =>
+      onNotify(
+        `${photo.hotspots.length} 個標註點／已確認 ${count('hotel_confirmed')} 項、` +
+          `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`,
+      )
 
-    onNotify(
-      `${photo.hotspots.length} 個標註點／已確認 ${count('hotel_confirmed')} 項、` +
-        `初步偵測 ${count('ai_detected')} 項、尚無資訊 ${count('unverified')} 項`,
-    )
+    if (reducedMotion) {
+      notify()
+      return
+    }
+
+    if (sweepTimer.current !== null) window.clearTimeout(sweepTimer.current)
+    setSweeping(true)
+    sweepTimer.current = window.setTimeout(() => {
+      setSweeping(false)
+      sweepTimer.current = null
+      notify()
+    }, SWEEP_MS)
   }
 
   /*
@@ -130,6 +180,7 @@ export default function MainStage({
               mode={mode}
               activeHotspotId={activeHotspotId}
               onSelectHotspot={setActiveHotspotId}
+              revealing={sweeping}
             />
 
             {/* 空間類型 */}
@@ -181,6 +232,41 @@ export default function MainStage({
                 <ThresholdProfile heightCm={cm} pass={pass} />
               )}
             />
+
+            {/*
+              掃描光帶。放在照片容器的最後 → 疊在照片、標註層與側掛卡之上。
+
+              `sweeping` false 時整層不渲染（不是設 opacity 0）：CSS 的
+              reduced-motion 只能把 animation 關成 none，那會讓光帶**停在第一個
+              關鍵影格留在畫面上**，所以要不要存在必須由 JS 決定。同時
+              false→true 的重新掛載也順便讓動畫每次都從頭播。
+
+              aria-hidden：這是純裝飾。真正要傳達給輔助科技的是掃描結束後那則
+              統計 toast（Toast 元件本身有 role="status"），不是這道光。
+            */}
+            {sweeping && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 z-30 overflow-hidden rounded-3xl"
+              >
+                <div className="animate-sweep absolute inset-0">
+                  {/*
+                    光暈往上拖曳，亮線壓在下緣 —— 兩者的相對位置就是 sweep
+                    keyframe 那組 -100% → 4% 位移能整段留在畫面內的原因。
+
+                    用 brand（#4670c5）而非 signal：signal-500 是 #202023，
+                    近黑色，拿來當光暈會在照片上掠過一片**陰影**而不是光。
+                  */}
+                  {/*
+                    光暈限在動畫元素的下緣三分之一，不是鋪滿整個 inset-0 ——
+                    鋪滿的話亮線以上全部蒙一層藍霧，實測截圖看起來是「照片被蓋上
+                    一層霧」而不是「一道光掠過」。收窄之後光暈只跟在亮線後面。
+                  */}
+                  <div className="absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-b from-transparent via-brand-600/14 to-brand-600/34" />
+                  <div className="absolute inset-x-0 bottom-0 h-[1.5px] bg-white shadow-[0_0_20px_5px_rgb(255_255_255/0.6)]" />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* 橫向縮圖列（平板以下取代左欄） */}
@@ -220,12 +306,24 @@ export default function MainStage({
               hover 上移 2px、按下縮到 0.99。實作在 glass-button utility 裡，
               所以全站的玻璃按鈕行為一致。
             */}
+            {/*
+              掃描期間 disabled：重複點擊會讓光帶從頭重播、標註點再閃一次，
+              看起來像出了錯。1.15 秒的鎖不會讓人覺得卡住。
+
+              ⚠️ 標籤在掃描期間**不換字**。換成「分析中…」就是宣稱有運算發生，
+              違反憲章原則 I（見 handleQuickScan 的註解）。變化只在 icon 的透明度
+              脈動 —— 純視覺回饋，不做任何陳述。
+            */}
             <button
               type="button"
               onClick={handleQuickScan}
-              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900"
+              disabled={sweeping}
+              className="glass-button inline-flex items-center gap-2 px-6 py-2.5 text-[13px] font-semibold text-ink-900 disabled:cursor-default"
             >
-              <Sparkles className="h-4 w-4 text-brand-700" strokeWidth={2} />
+              <Sparkles
+                className={`h-4 w-4 text-brand-700 ${sweeping ? 'animate-pulse' : ''}`}
+                strokeWidth={2}
+              />
               {MAIN_STAGE.quickScanLabel}
             </button>
           </div>

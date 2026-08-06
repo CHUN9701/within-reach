@@ -94,6 +94,61 @@
   --animate-toast-in: toast-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-drift: drift 40s ease-in-out infinite alternate;
   --animate-slide-in: slide-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+
+  /*
+   * 一鍵總覽的掃描掠過。時長與 MainStage 的 SWEEP_MS 必須一致 —— 那邊用
+   * setTimeout 決定何時把 sweeping 收回 false，兩邊不同步的話光帶會被中途砍斷。
+   */
+  /*
+   * ⚠️ easing 必須是 linear，不是任何 ease。AnnotationLayer.revealDelayFor 是用
+   * 「亮線在 SWEEP_MS 內等速從 y=0 走到 y=100」換算每個標註點的彈出延遲；只要
+   * 這裡帶了加減速，位在 y% 的標註點就不會在亮線經過它的那一刻彈出。
+   *
+   * 前一版寫 cubic-bezier(0.33, 0, 0.25, 1)，實測（無頭 Chrome 定格截圖）位移在
+   * 時間軸前半就幾乎跑完，亮線早已離開而標註點還在等自己的延遲 —— 看起來是
+   * 「光掠過之後隔了半秒才冒出點」。等速同時也是掃描該有的樣子。
+   */
+  --animate-sweep: sweep 1150ms linear both;
+  --animate-pop-in: pop-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/*
+ * 掃描光帶。動的元素與容器同高（inset-0），亮線壓在它的**下緣**、
+ * 光暈往上拖曳 —— 所以 translateY(-100%) 時亮線正好落在容器頂端、
+ * translateY(0) 時落在底端，整條時間軸都在畫面內，不會有一半在框外空轉。
+ * 高度耦合寫在這裡的好處是元件那邊不必出現任何 magic number。
+ */
+@keyframes sweep {
+  0% {
+    transform: translateY(-100%);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(4%);
+    opacity: 0;
+  }
+}
+
+/* 標註點在光線掠過的那一刻彈出（延遲由元件依 y 座標算） */
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
 }
 
 @keyframes slide-in {
@@ -530,6 +585,18 @@
   .animate-fade-in,
   .animate-toast-in,
   .animate-slide-in {
+    animation: none;
+  }
+
+  /*
+   * 掃描光帶與標註點彈出一併關掉。這兩個都是一次性效果，關掉之後：
+   *   - 光帶：MainStage 已用 usePrefersReducedMotion 讓它整層不渲染，這裡是
+   *     第二道保險（媒體查詢與 JS 判定不同步時仍不會有東西掠過畫面）
+   *   - 標註點：`both` 不再套用，元素回到自然狀態（opacity 1、無縮放），
+   *     所以編號仍然看得見，只是直接出現而非彈出
+   */
+  .animate-sweep,
+  .animate-pop-in {
     animation: none;
   }
 }
